@@ -7,6 +7,7 @@
 --  - FR_TLS / CNC-01: dérive qualité progressive + cycle time qui dérive
 --  - ES_ZAZ / CNC-02: arrêts récurrents + arrêt majeur + maintenance corrélée
 --  - QC-01 existe aussi dans les KPI machine, mais sera exclu des totaux usine pour éviter le double comptage
+--  - Toutes les usines ont au moins un peu de maintenance pour le cockpit groupe
 
 BEGIN;
 
@@ -85,6 +86,33 @@ downtime_windows AS (
     'PLANT_ES_VLC','LINE_ES_E_PM','PLANT_ES_VLC_CNC-02','LUBE_ALARM'
   FROM params p
   CROSS JOIN generate_series(date_trunc('day', p.start_ts), date_trunc('day', p.end_ts), interval '1 day') d
+
+  UNION ALL
+  -- FR_TLS: maintenance préventive légère sur CNC-01
+  SELECT
+    (d + time '08:10')::timestamptz,
+    (d + time '08:18')::timestamptz,
+    'PLANT_FR_TLS','LINE_FR_A_PM','PLANT_FR_TLS_CNC-01','LUBE_ALARM'
+  FROM params p
+  CROSS JOIN generate_series(date_trunc('day', p.start_ts), date_trunc('day', p.end_ts), interval '2 day') d
+
+  UNION ALL
+  -- FR_LYO: maintenance préventive légère sur CNC-01
+  SELECT
+    (d + time '08:20')::timestamptz,
+    (d + time '08:27')::timestamptz,
+    'PLANT_FR_LYO','LINE_FR_C_PM','PLANT_FR_LYO_CNC-01','LUBE_ALARM'
+  FROM params p
+  CROSS JOIN generate_series(date_trunc('day', p.start_ts), date_trunc('day', p.end_ts), interval '2 day') d
+
+  UNION ALL
+  -- FR_LIL: maintenance préventive légère sur CNC-01
+  SELECT
+    (d + time '08:35')::timestamptz,
+    (d + time '08:42')::timestamptz,
+    'PLANT_FR_LIL','LINE_FR_D_PM','PLANT_FR_LIL_CNC-01','LUBE_ALARM'
+  FROM params p
+  CROSS JOIN generate_series(date_trunc('day', p.start_ts), date_trunc('day', p.end_ts), interval '3 day') d
 
   UNION ALL
   -- QC stations: petites pauses d'inspection réalistes
