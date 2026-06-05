@@ -1,0 +1,223 @@
+{
+  "metadata": {
+    "project": "MSPR 2 MECHA",
+    "use_case": "Predictive maintenance",
+    "target": "failure_next_24h",
+    "main_business_goal": "Predict machine risk in the next 24 hours",
+    "model_version": "v1"
+  },
+  "input_files": {
+    "train": "ai\\data\\processed\\mecha_ai_train.csv",
+    "test": "ai\\data\\processed\\mecha_ai_test.csv",
+    "features": "ai\\data\\processed\\feature_columns.json"
+  },
+  "dataset_summary": {
+    "train_rows": 24180,
+    "test_rows": 6060,
+    "feature_count": 48,
+    "train_target_distribution": {
+      "0": 23184,
+      "1": 996
+    },
+    "test_target_distribution": {
+      "0": 5393,
+      "1": 667
+    }
+  },
+  "metrics": [
+    {
+      "model_name": "business_rules_baseline",
+      "accuracy": 0.9193,
+      "precision": 0.7203,
+      "recall": 0.4363,
+      "f1_score": 0.5434,
+      "roc_auc": 0.7148,
+      "confusion_matrix": [
+        [
+          5280,
+          113
+        ],
+        [
+          376,
+          291
+        ]
+      ],
+      "positive_predictions": 404,
+      "total_predictions": 6060
+    },
+    {
+      "model_name": "isolation_forest",
+      "accuracy": 0.9153,
+      "precision": 0.577,
+      "recall": 0.8651,
+      "f1_score": 0.6923,
+      "roc_auc": 0.96,
+      "confusion_matrix": [
+        [
+          4970,
+          423
+        ],
+        [
+          90,
+          577
+        ]
+      ],
+      "positive_predictions": 1000,
+      "total_predictions": 6060
+    },
+    {
+      "model_name": "random_forest",
+      "accuracy": 0.9767,
+      "precision": 0.8255,
+      "recall": 1.0,
+      "f1_score": 0.9044,
+      "roc_auc": 0.9792,
+      "confusion_matrix": [
+        [
+          5252,
+          141
+        ],
+        [
+          0,
+          667
+        ]
+      ],
+      "positive_predictions": 808,
+      "total_predictions": 6060
+    },
+    {
+      "model_name": "gradient_boosting",
+      "accuracy": 0.9767,
+      "precision": 0.8255,
+      "recall": 1.0,
+      "f1_score": 0.9044,
+      "roc_auc": 0.9818,
+      "confusion_matrix": [
+        [
+          5252,
+          141
+        ],
+        [
+          0,
+          667
+        ]
+      ],
+      "positive_predictions": 808,
+      "total_predictions": 6060
+    }
+  ],
+  "best_model": {
+    "model_name": "random_forest",
+    "accuracy": 0.9767,
+    "precision": 0.8255,
+    "recall": 1.0,
+    "f1_score": 0.9044,
+    "roc_auc": 0.9792,
+    "confusion_matrix": [
+      [
+        5252,
+        141
+      ],
+      [
+        0,
+        667
+      ]
+    ],
+    "positive_predictions": 808,
+    "total_predictions": 6060
+  },
+  "business_interpretation": {
+    "selected_model": "random_forest",
+    "why_this_model": "Le modèle sélectionné présente le meilleur compromis entre F1-score, recall et précision. Dans un contexte de maintenance prédictive, le recall est particulièrement important car il mesure la capacité à détecter les machines réellement à risque.",
+    "business_reading": "Le modèle sélectionné obtient un recall de 1.00, une précision de 0.83 et un F1-score de 0.90 sur la période de test simulée.",
+    "important_warning": "Ces résultats sont obtenus sur des données simulées. Ils démontrent la faisabilité technique du prototype, mais ne remplacent pas une validation terrain sur données réelles.",
+    "model_comparison_summary": [
+      {
+        "model_name": "random_forest",
+        "accuracy": 0.9767,
+        "precision": 0.8255,
+        "recall": 1.0,
+        "f1_score": 0.9044,
+        "roc_auc": 0.9792,
+        "confusion_matrix": [
+          [
+            5252,
+            141
+          ],
+          [
+            0,
+            667
+          ]
+        ],
+        "positive_predictions": 808,
+        "total_predictions": 6060
+      },
+      {
+        "model_name": "gradient_boosting",
+        "accuracy": 0.9767,
+        "precision": 0.8255,
+        "recall": 1.0,
+        "f1_score": 0.9044,
+        "roc_auc": 0.9818,
+        "confusion_matrix": [
+          [
+            5252,
+            141
+          ],
+          [
+            0,
+            667
+          ]
+        ],
+        "positive_predictions": 808,
+        "total_predictions": 6060
+      },
+      {
+        "model_name": "isolation_forest",
+        "accuracy": 0.9153,
+        "precision": 0.577,
+        "recall": 0.8651,
+        "f1_score": 0.6923,
+        "roc_auc": 0.96,
+        "confusion_matrix": [
+          [
+            4970,
+            423
+          ],
+          [
+            90,
+            577
+          ]
+        ],
+        "positive_predictions": 1000,
+        "total_predictions": 6060
+      },
+      {
+        "model_name": "business_rules_baseline",
+        "accuracy": 0.9193,
+        "precision": 0.7203,
+        "recall": 0.4363,
+        "f1_score": 0.5434,
+        "roc_auc": 0.7148,
+        "confusion_matrix": [
+          [
+            5280,
+            113
+          ],
+          [
+            376,
+            291
+          ]
+        ],
+        "positive_predictions": 404,
+        "total_predictions": 6060
+      }
+    ]
+  },
+  "important_limitations": [
+    "Les données sont simulées.",
+    "Les résultats démontrent une faisabilité technique, pas une performance industrielle réelle.",
+    "Une validation terrain sur données réelles serait nécessaire avant production.",
+    "Les seuils d'alerte devraient être recalibrés avec les équipes maintenance."
+  ]
+}

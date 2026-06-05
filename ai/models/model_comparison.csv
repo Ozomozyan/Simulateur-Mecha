@@ -1,0 +1,5 @@
+model_name,accuracy,precision,recall,f1_score,roc_auc,confusion_matrix,positive_predictions,total_predictions
+random_forest,0.9767,0.8255,1.0,0.9044,0.9792,"[[5252, 141], [0, 667]]",808,6060
+gradient_boosting,0.9767,0.8255,1.0,0.9044,0.9818,"[[5252, 141], [0, 667]]",808,6060
+isolation_forest,0.9153,0.577,0.8651,0.6923,0.96,"[[4970, 423], [90, 577]]",1000,6060
+business_rules_baseline,0.9193,0.7203,0.4363,0.5434,0.7148,"[[5280, 113], [376, 291]]",404,6060

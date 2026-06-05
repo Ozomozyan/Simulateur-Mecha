@@ -1,0 +1,20 @@
+{
+  "model_name": "business_rules_baseline",
+  "accuracy": 0.9193,
+  "precision": 0.7203,
+  "recall": 0.4363,
+  "f1_score": 0.5434,
+  "roc_auc": 0.7148,
+  "confusion_matrix": [
+    [
+      5280,
+      113
+    ],
+    [
+      376,
+      291
+    ]
+  ],
+  "positive_predictions": 404,
+  "total_predictions": 6060
+}
