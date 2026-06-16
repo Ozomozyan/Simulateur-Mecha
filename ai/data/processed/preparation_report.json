@@ -1,28 +1,28 @@
 {
-  "input_rows": 30240,
-  "modeling_rows": 30240,
-  "train_rows": 24180,
-  "test_rows": 6060,
-  "train_ratio_effective": 0.7996,
-  "test_ratio_effective": 0.2004,
-  "cutoff_timestamp": "2026-01-12 04:40:00",
+  "input_rows": 5040,
+  "modeling_rows": 5040,
+  "train_rows": 4020,
+  "test_rows": 1020,
+  "train_ratio_effective": 0.7976,
+  "test_ratio_effective": 0.2024,
+  "cutoff_timestamp": "2026-01-12 04:00:00",
   "target_column": "failure_next_24h",
   "target_distribution_full": {
-    "0": 28577,
-    "1": 1663
+    "0": 4877,
+    "1": 163
   },
   "target_distribution_train": {
-    "0": 23184,
-    "1": 996
+    "0": 3891,
+    "1": 129
   },
   "target_distribution_test": {
-    "0": 5393,
-    "1": 667
+    "0": 986,
+    "1": 34
   },
   "risk_level_distribution_full": {
-    "critical": 1759,
-    "normal": 28419,
-    "warning": 62
+    "critical": 230,
+    "normal": 4784,
+    "warning": 26
   },
   "feature_count": 48,
   "numeric_feature_count": 27,

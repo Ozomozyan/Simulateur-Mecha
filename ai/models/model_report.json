@@ -12,205 +12,205 @@
     "features": "ai\\data\\processed\\feature_columns.json"
   },
   "dataset_summary": {
-    "train_rows": 24180,
-    "test_rows": 6060,
+    "train_rows": 4020,
+    "test_rows": 1020,
     "feature_count": 48,
     "train_target_distribution": {
-      "0": 23184,
-      "1": 996
+      "0": 3891,
+      "1": 129
     },
     "test_target_distribution": {
-      "0": 5393,
-      "1": 667
+      "0": 986,
+      "1": 34
     }
   },
   "metrics": [
     {
       "model_name": "business_rules_baseline",
-      "accuracy": 0.9193,
-      "precision": 0.7203,
-      "recall": 0.4363,
-      "f1_score": 0.5434,
-      "roc_auc": 0.7148,
+      "accuracy": 0.9039,
+      "precision": 0.0294,
+      "recall": 0.0588,
+      "f1_score": 0.0392,
+      "roc_auc": 0.6006,
       "confusion_matrix": [
         [
-          5280,
-          113
+          920,
+          66
         ],
         [
-          376,
-          291
+          32,
+          2
         ]
       ],
-      "positive_predictions": 404,
-      "total_predictions": 6060
+      "positive_predictions": 68,
+      "total_predictions": 1020
     },
     {
       "model_name": "isolation_forest",
-      "accuracy": 0.9153,
-      "precision": 0.577,
-      "recall": 0.8651,
-      "f1_score": 0.6923,
-      "roc_auc": 0.96,
+      "accuracy": 0.849,
+      "precision": 0.1471,
+      "recall": 0.7353,
+      "f1_score": 0.2451,
+      "roc_auc": 0.878,
       "confusion_matrix": [
         [
-          4970,
-          423
+          841,
+          145
         ],
         [
-          90,
-          577
+          9,
+          25
         ]
       ],
-      "positive_predictions": 1000,
-      "total_predictions": 6060
+      "positive_predictions": 170,
+      "total_predictions": 1020
     },
     {
       "model_name": "random_forest",
-      "accuracy": 0.9767,
-      "precision": 0.8255,
+      "accuracy": 0.9,
+      "precision": 0.25,
       "recall": 1.0,
-      "f1_score": 0.9044,
-      "roc_auc": 0.9792,
+      "f1_score": 0.4,
+      "roc_auc": 0.9165,
       "confusion_matrix": [
         [
-          5252,
-          141
+          884,
+          102
         ],
         [
           0,
-          667
+          34
         ]
       ],
-      "positive_predictions": 808,
-      "total_predictions": 6060
+      "positive_predictions": 136,
+      "total_predictions": 1020
     },
     {
       "model_name": "gradient_boosting",
-      "accuracy": 0.9767,
-      "precision": 0.8255,
-      "recall": 1.0,
-      "f1_score": 0.9044,
-      "roc_auc": 0.9818,
+      "accuracy": 0.899,
+      "precision": 0.2444,
+      "recall": 0.9706,
+      "f1_score": 0.3905,
+      "roc_auc": 0.9139,
       "confusion_matrix": [
         [
-          5252,
-          141
+          884,
+          102
         ],
         [
-          0,
-          667
+          1,
+          33
         ]
       ],
-      "positive_predictions": 808,
-      "total_predictions": 6060
+      "positive_predictions": 135,
+      "total_predictions": 1020
     }
   ],
   "best_model": {
     "model_name": "random_forest",
-    "accuracy": 0.9767,
-    "precision": 0.8255,
+    "accuracy": 0.9,
+    "precision": 0.25,
     "recall": 1.0,
-    "f1_score": 0.9044,
-    "roc_auc": 0.9792,
+    "f1_score": 0.4,
+    "roc_auc": 0.9165,
     "confusion_matrix": [
       [
-        5252,
-        141
+        884,
+        102
       ],
       [
         0,
-        667
+        34
       ]
     ],
-    "positive_predictions": 808,
-    "total_predictions": 6060
+    "positive_predictions": 136,
+    "total_predictions": 1020
   },
   "business_interpretation": {
     "selected_model": "random_forest",
     "why_this_model": "Le modèle sélectionné présente le meilleur compromis entre F1-score, recall et précision. Dans un contexte de maintenance prédictive, le recall est particulièrement important car il mesure la capacité à détecter les machines réellement à risque.",
-    "business_reading": "Le modèle sélectionné obtient un recall de 1.00, une précision de 0.83 et un F1-score de 0.90 sur la période de test simulée.",
+    "business_reading": "Le modèle sélectionné obtient un recall de 1.00, une précision de 0.25 et un F1-score de 0.40 sur la période de test simulée.",
     "important_warning": "Ces résultats sont obtenus sur des données simulées. Ils démontrent la faisabilité technique du prototype, mais ne remplacent pas une validation terrain sur données réelles.",
     "model_comparison_summary": [
       {
         "model_name": "random_forest",
-        "accuracy": 0.9767,
-        "precision": 0.8255,
+        "accuracy": 0.9,
+        "precision": 0.25,
         "recall": 1.0,
-        "f1_score": 0.9044,
-        "roc_auc": 0.9792,
+        "f1_score": 0.4,
+        "roc_auc": 0.9165,
         "confusion_matrix": [
           [
-            5252,
-            141
+            884,
+            102
           ],
           [
             0,
-            667
+            34
           ]
         ],
-        "positive_predictions": 808,
-        "total_predictions": 6060
+        "positive_predictions": 136,
+        "total_predictions": 1020
       },
       {
         "model_name": "gradient_boosting",
-        "accuracy": 0.9767,
-        "precision": 0.8255,
-        "recall": 1.0,
-        "f1_score": 0.9044,
-        "roc_auc": 0.9818,
+        "accuracy": 0.899,
+        "precision": 0.2444,
+        "recall": 0.9706,
+        "f1_score": 0.3905,
+        "roc_auc": 0.9139,
         "confusion_matrix": [
           [
-            5252,
-            141
+            884,
+            102
           ],
           [
-            0,
-            667
+            1,
+            33
           ]
         ],
-        "positive_predictions": 808,
-        "total_predictions": 6060
+        "positive_predictions": 135,
+        "total_predictions": 1020
       },
       {
         "model_name": "isolation_forest",
-        "accuracy": 0.9153,
-        "precision": 0.577,
-        "recall": 0.8651,
-        "f1_score": 0.6923,
-        "roc_auc": 0.96,
+        "accuracy": 0.849,
+        "precision": 0.1471,
+        "recall": 0.7353,
+        "f1_score": 0.2451,
+        "roc_auc": 0.878,
         "confusion_matrix": [
           [
-            4970,
-            423
+            841,
+            145
           ],
           [
-            90,
-            577
+            9,
+            25
           ]
         ],
-        "positive_predictions": 1000,
-        "total_predictions": 6060
+        "positive_predictions": 170,
+        "total_predictions": 1020
       },
       {
         "model_name": "business_rules_baseline",
-        "accuracy": 0.9193,
-        "precision": 0.7203,
-        "recall": 0.4363,
-        "f1_score": 0.5434,
-        "roc_auc": 0.7148,
+        "accuracy": 0.9039,
+        "precision": 0.0294,
+        "recall": 0.0588,
+        "f1_score": 0.0392,
+        "roc_auc": 0.6006,
         "confusion_matrix": [
           [
-            5280,
-            113
+            920,
+            66
           ],
           [
-            376,
-            291
+            32,
+            2
           ]
         ],
-        "positive_predictions": 404,
-        "total_predictions": 6060
+        "positive_predictions": 68,
+        "total_predictions": 1020
       }
     ]
   },
