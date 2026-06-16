@@ -1,0 +1,238 @@
+{
+  "metadata": {
+    "project": "MSPR 2 MECHA",
+    "module": "MECHA Hybrid Risk Engine",
+    "use_case": "Predictive maintenance",
+    "target": "failure_next_24h",
+    "objective": "Combine supervised failure prediction, anomaly detection and business degradation scoring into one industrial risk score."
+  },
+  "dataset": {
+    "train_rows": 24180,
+    "test_rows": 6060,
+    "feature_count": 48,
+    "train_target_distribution": {
+      "0": 23184,
+      "1": 996
+    },
+    "test_target_distribution": {
+      "0": 5393,
+      "1": 667
+    }
+  },
+  "engine_configuration": {
+    "engine_name": "mecha_hybrid_risk_engine",
+    "engine_version": "v1",
+    "target_column": "failure_next_24h",
+    "feature_count": 48,
+    "weights": {
+      "supervised_weight": 0.55,
+      "anomaly_weight": 0.25,
+      "degradation_weight": 0.2
+    },
+    "thresholds": {
+      "warning_threshold": 0.5,
+      "critical_threshold": 0.8
+    },
+    "is_fitted": true,
+    "training_metadata": {
+      "engine_name": "mecha_hybrid_risk_engine",
+      "engine_version": "v1",
+      "rows": 24180,
+      "feature_count": 48,
+      "target_distribution": {
+        "0": 23184,
+        "1": 996
+      },
+      "weights": {
+        "supervised_weight": 0.55,
+        "anomaly_weight": 0.25,
+        "degradation_weight": 0.2
+      },
+      "thresholds": {
+        "warning_threshold": 0.5,
+        "critical_threshold": 0.8
+      },
+      "machine_profile_count": 15,
+      "machine_type_profile_count": 2
+    },
+    "anomaly_calibration": {
+      "low": -0.06769105152740838,
+      "high": 0.03138592456365276
+    }
+  },
+  "evaluation": {
+    "accuracy": 0.9734,
+    "precision": 0.8227,
+    "recall": 0.967,
+    "f1_score": 0.889,
+    "roc_auc": 0.9822,
+    "confusion_matrix": [
+      [
+        5254,
+        139
+      ],
+      [
+        22,
+        645
+      ]
+    ],
+    "positive_predictions": 784,
+    "total_predictions": 6060
+  },
+  "risk_level_distribution": {
+    "normal": 5276,
+    "critical": 407,
+    "warning": 377
+  },
+  "average_scores_by_risk_level": [
+    {
+      "risk_level": "critical",
+      "rows": 407,
+      "avg_final_risk_score": 0.8632,
+      "avg_failure_probability": 0.9905,
+      "avg_anomaly_score": 1.0,
+      "avg_degradation_index": 0.3425,
+      "avg_component_vibration_deviation": 0.2408,
+      "avg_component_temperature_deviation": 0.2428,
+      "avg_component_power_deviation": 0.1409,
+      "avg_component_cycle_deviation": 0.0206,
+      "avg_component_maintenance_age": 0.616,
+      "avg_component_downtime_history": 0.789,
+      "avg_component_sensor_flags": 0.8044,
+      "avg_component_trend": 0.2431
+    },
+    {
+      "risk_level": "normal",
+      "rows": 5276,
+      "avg_final_risk_score": 0.108,
+      "avg_failure_probability": 0.003,
+      "avg_anomaly_score": 0.3067,
+      "avg_degradation_index": 0.1487,
+      "avg_component_vibration_deviation": 0.0997,
+      "avg_component_temperature_deviation": 0.0883,
+      "avg_component_power_deviation": 0.0522,
+      "avg_component_cycle_deviation": 0.0096,
+      "avg_component_maintenance_age": 0.2763,
+      "avg_component_downtime_history": 0.5125,
+      "avg_component_sensor_flags": 0.0658,
+      "avg_component_trend": 0.247
+    },
+    {
+      "risk_level": "warning",
+      "rows": 377,
+      "avg_final_risk_score": 0.6519,
+      "avg_failure_probability": 0.6828,
+      "avg_anomaly_score": 0.8004,
+      "avg_degradation_index": 0.3812,
+      "avg_component_vibration_deviation": 0.6881,
+      "avg_component_temperature_deviation": 0.4834,
+      "avg_component_power_deviation": 0.0897,
+      "avg_component_cycle_deviation": 0.0177,
+      "avg_component_maintenance_age": 0.4239,
+      "avg_component_downtime_history": 0.5567,
+      "avg_component_sensor_flags": 0.0695,
+      "avg_component_trend": 0.2234
+    }
+  ],
+  "demo_rows": {
+    "zaz_cnc02_highest_risk": {
+      "timestamp": "2026-01-13 09:20:00",
+      "plant_code": "PLANT_ES_ZAZ",
+      "plant_name": "MECHA_ES_Zaragoza",
+      "country": "Spain",
+      "line_code": "LINE_ES_B_PM",
+      "line_name": "Precision Machining B",
+      "machine_code": "CNC-02",
+      "machine_type": "CNC",
+      "machine_role": "Finishing machining",
+      "model_name": "mecha_hybrid_risk_engine",
+      "model_version": "v1",
+      "failure_probability": 0.9987,
+      "anomaly_score": 1.0,
+      "degradation_index": 0.4634,
+      "final_risk_score": 0.8919,
+      "risk_level": "critical",
+      "failure_next_24h": true,
+      "recommendation": "Plan maintenance inspection within 24 hours",
+      "main_factors": [
+        "Multiple abnormal sensor flags (score=1.00)",
+        "Recent downtime detected (score=0.78)",
+        "Recent upward trend detected (score=0.65)",
+        "Maintenance age is high (score=0.62)",
+        "Temperature above machine baseline (score=0.45)"
+      ],
+      "component_vibration_deviation": 0.3615,
+      "component_temperature_deviation": 0.4473,
+      "component_power_deviation": 0.2988,
+      "component_cycle_deviation": 0.0282,
+      "component_maintenance_age": 0.6167,
+      "component_downtime_history": 0.7778,
+      "component_sensor_flags": 1.0,
+      "component_trend": 0.6529
+    },
+    "normal_lowest_risk": {
+      "timestamp": "2026-01-13 16:00:00",
+      "plant_code": "PLANT_FR_LYO",
+      "plant_name": "MECHA_FR_Lyon",
+      "country": "France",
+      "line_code": "LINE_FR_C_PM",
+      "line_name": "Precision Machining C",
+      "machine_code": "CNC-01",
+      "machine_type": "CNC",
+      "machine_role": "Rough machining",
+      "model_name": "mecha_hybrid_risk_engine",
+      "model_version": "v1",
+      "failure_probability": 0.0,
+      "anomaly_score": 0.0,
+      "degradation_index": 0.0474,
+      "final_risk_score": 0.0095,
+      "risk_level": "normal",
+      "failure_next_24h": false,
+      "recommendation": "Continue normal monitoring",
+      "main_factors": [
+        "Recent downtime detected (score=0.22)",
+        "Maintenance age is high (score=0.15)"
+      ],
+      "component_vibration_deviation": 0.0,
+      "component_temperature_deviation": 0.0,
+      "component_power_deviation": 0.0,
+      "component_cycle_deviation": 0.0001,
+      "component_maintenance_age": 0.15,
+      "component_downtime_history": 0.2222,
+      "component_sensor_flags": 0.0,
+      "component_trend": 0.1439
+    }
+  },
+  "previous_simple_model_best": {
+    "model_name": "random_forest",
+    "accuracy": 0.9767,
+    "precision": 0.8255,
+    "recall": 1.0,
+    "f1_score": 0.9044,
+    "roc_auc": 0.9792,
+    "confusion_matrix": [
+      [
+        5252,
+        141
+      ],
+      [
+        0,
+        667
+      ]
+    ],
+    "positive_predictions": 808,
+    "total_predictions": 6060
+  },
+  "business_interpretation": {
+    "why_hybrid": "The hybrid engine is more relevant than a single model because industrial failures are rare and labels may be incomplete. The engine therefore combines supervised learning, anomaly detection and machine-specific degradation logic.",
+    "how_to_read": "A high final_risk_score means the machine is both statistically similar to past risk cases, potentially anomalous, and degraded compared with its own baseline.",
+    "important_warning": "The results are based on simulated data. The engine demonstrates feasibility and architecture, but production deployment would require validation on real industrial data."
+  },
+  "limitations": [
+    "The dataset is simulated.",
+    "The degradation rules are simplified for a prototype.",
+    "The fusion weights are expert assumptions and should be tuned with real data.",
+    "The model does not replace maintenance experts.",
+    "A real deployment would require monitoring drift and recalibrating thresholds."
+  ]
+}

@@ -1,0 +1,4 @@
+risk_level,rows,avg_final_risk_score,avg_failure_probability,avg_anomaly_score,avg_degradation_index,avg_component_vibration_deviation,avg_component_temperature_deviation,avg_component_power_deviation,avg_component_cycle_deviation,avg_component_maintenance_age,avg_component_downtime_history,avg_component_sensor_flags,avg_component_trend
+critical,407,0.8632,0.9905,1.0,0.3425,0.2408,0.2428,0.1409,0.0206,0.616,0.789,0.8044,0.2431
+normal,5276,0.108,0.003,0.3067,0.1487,0.0997,0.0883,0.0522,0.0096,0.2763,0.5125,0.0658,0.247
+warning,377,0.6519,0.6828,0.8004,0.3812,0.6881,0.4834,0.0897,0.0177,0.4239,0.5567,0.0695,0.2234

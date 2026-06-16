@@ -54,7 +54,12 @@ SELECT DISTINCT ON (plant_code, line_code, machine_code)
     failure_next_24h,
     main_factors,
     recommendation,
-    created_at
+    created_at,
+    source_request,
+    NULLIF(source_request #>> '{_hybrid_engine_details,failure_probability}', '')::DOUBLE PRECISION AS failure_probability,
+    NULLIF(source_request #>> '{_hybrid_engine_details,anomaly_score}', '')::DOUBLE PRECISION AS anomaly_score,
+    NULLIF(source_request #>> '{_hybrid_engine_details,degradation_index}', '')::DOUBLE PRECISION AS degradation_index,
+    source_request #>> '{_hybrid_engine_details,engine_mode}' AS engine_mode
 FROM ai_predictions
 ORDER BY plant_code, line_code, machine_code, prediction_ts DESC;
 
@@ -73,7 +78,12 @@ SELECT
     failure_next_24h,
     main_factors,
     recommendation,
-    created_at
+    created_at,
+    source_request,
+    NULLIF(source_request #>> '{_hybrid_engine_details,failure_probability}', '')::DOUBLE PRECISION AS failure_probability,
+    NULLIF(source_request #>> '{_hybrid_engine_details,anomaly_score}', '')::DOUBLE PRECISION AS anomaly_score,
+    NULLIF(source_request #>> '{_hybrid_engine_details,degradation_index}', '')::DOUBLE PRECISION AS degradation_index,
+    source_request #>> '{_hybrid_engine_details,engine_mode}' AS engine_mode
 FROM ai_predictions
 WHERE risk_level IN ('warning', 'critical')
    OR failure_next_24h = TRUE

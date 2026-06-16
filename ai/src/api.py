@@ -1,27 +1,28 @@
 """
-MSPR 2 MECHA - API de prédiction IA
+MSPR 2 MECHA - API de prédiction IA avec MECHA Hybrid Risk Engine
 
 Objectif
 --------
-Cette API expose le meilleur modèle entraîné pour le cas d'usage de maintenance
-prédictive MECHA.
+Cette API expose le moteur de risque hybride MECHA pour le cas d'usage
+de maintenance prédictive.
 
 Elle permet à une application, un dashboard ou un autre service d'envoyer des
 données machine et de recevoir :
 
-- un score de risque ;
+- un score de risque final ;
 - un niveau de risque métier ;
 - une prédiction failure_next_24h ;
-- les facteurs principaux qui expliquent le risque ;
-- une recommandation simple pour les équipes maintenance / production.
+- une probabilité de panne supervisée ;
+- un score d'anomalie ;
+- un index de dégradation métier ;
+- les facteurs principaux ;
+- une recommandation opérationnelle.
 
-Prérequis
----------
-Avant de lancer l'API, exécuter :
-
-python ai/src/generate_ai_dataset.py
-python ai/src/prepare_dataset.py
-python ai/src/train_models.py
+Priorité de chargement
+----------------------
+1. ai/models/mecha_risk_engine.joblib
+2. fallback vers ai/models/best_model.joblib
+3. fallback vers baseline métier simple
 
 Lancement
 ---------
@@ -38,7 +39,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
 import numpy as np
@@ -46,9 +47,24 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+try:
+    from ai.src.mecha_risk_engine import (
+        ENGINE_NAME,
+        ENGINE_VERSION,
+        MechaHybridRiskEngine,
+        load_risk_engine,
+    )
+except ModuleNotFoundError:
+    from mecha_risk_engine import (
+        ENGINE_NAME,
+        ENGINE_VERSION,
+        MechaHybridRiskEngine,
+        load_risk_engine,
+    )
+
 
 # ---------------------------------------------------------------------------
-# Chemins projet
+# Paths
 # ---------------------------------------------------------------------------
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -57,6 +73,10 @@ MODELS_DIR = ROOT_DIR / "ai" / "models"
 DATA_PROCESSED_DIR = ROOT_DIR / "ai" / "data" / "processed"
 
 FEATURE_COLUMNS_PATH = DATA_PROCESSED_DIR / "feature_columns.json"
+
+RISK_ENGINE_PATH = MODELS_DIR / "mecha_risk_engine.joblib"
+RISK_ENGINE_REPORT_PATH = MODELS_DIR / "risk_engine_report.json"
+
 MODEL_REPORT_PATH = MODELS_DIR / "model_report.json"
 BEST_MODEL_PATH = MODELS_DIR / "best_model.joblib"
 GRADIENT_BOOSTING_MODEL_PATH = MODELS_DIR / "gradient_boosting_model.joblib"
@@ -66,11 +86,15 @@ FEATURE_IMPORTANCE_PATH = MODELS_DIR / "feature_importance_best_model.csv"
 
 
 # ---------------------------------------------------------------------------
-# Configuration métier
+# Business configuration
 # ---------------------------------------------------------------------------
 
-MODEL_VERSION = "v1"
 TARGET_COLUMN = "failure_next_24h"
+
+MODEL_VERSION = "v1"
+
+WARNING_THRESHOLD = 0.50
+CRITICAL_THRESHOLD = 0.80
 
 NUMERIC_FEATURE_DEFAULTS = {
     "temperature_c": 36.0,
@@ -111,9 +135,6 @@ CATEGORICAL_FEATURES = [
     "shift",
 ]
 
-WARNING_THRESHOLD = 0.50
-CRITICAL_THRESHOLD = 0.80
-
 
 # ---------------------------------------------------------------------------
 # Pydantic schemas
@@ -129,11 +150,19 @@ class MachinePredictionRequest(BaseModel):
     """
 
     plant_code: str = Field(default="PLANT_ES_ZAZ")
+    plant_name: Optional[str] = Field(default=None)
+
+    country: Optional[str] = Field(default=None)
+
     line_code: str = Field(default="LINE_ES_B_PM")
+    line_name: Optional[str] = Field(default=None)
+
     machine_code: str = Field(default="CNC-02")
     machine_type: str = Field(default="CNC")
+    machine_role: Optional[str] = Field(default=None)
+
     state: str = Field(default="RUN")
-    shift: str = Field(default="afternoon")
+    shift: Optional[str] = Field(default="afternoon")
 
     temperature_c: float = Field(default=39.5, ge=0, le=120)
     vibration_rms: float = Field(default=0.31, ge=0, le=2)
@@ -163,21 +192,33 @@ class MachinePredictionRequest(BaseModel):
         json_schema_extra = {
             "example": {
                 "plant_code": "PLANT_ES_ZAZ",
+                "plant_name": "MECHA_ES_Zaragoza",
+                "country": "Spain",
                 "line_code": "LINE_ES_B_PM",
+                "line_name": "Precision Machining B",
                 "machine_code": "CNC-02",
                 "machine_type": "CNC",
+                "machine_role": "Finishing machining",
                 "state": "RUN",
                 "shift": "afternoon",
-                "temperature_c": 39.5,
-                "vibration_rms": 0.31,
-                "power_kw": 7.8,
-                "cycle_time_s": 63.0,
-                "good_count": 14,
-                "scrap_count": 1,
-                "days_since_maintenance": 75,
-                "downtime_last_24h_min": 35.0,
+                "temperature_c": 41.2,
+                "vibration_rms": 0.34,
+                "power_kw": 8.1,
+                "cycle_time_s": 66.0,
+                "good_count": 13,
+                "scrap_count": 2,
+                "days_since_maintenance": 82,
+                "downtime_last_24h_min": 45.0,
                 "hour": 15,
-                "day_of_week": 2
+                "day_of_week": 2,
+                "temperature_c_rolling_1h": 40.6,
+                "temperature_c_rolling_6h": 38.4,
+                "vibration_rms_rolling_1h": 0.32,
+                "vibration_rms_rolling_6h": 0.23,
+                "power_kw_rolling_1h": 7.9,
+                "power_kw_rolling_6h": 6.9,
+                "cycle_time_s_rolling_1h": 66.0,
+                "cycle_time_s_rolling_6h": 59.0
             }
         }
 
@@ -186,11 +227,19 @@ class PredictionResponse(BaseModel):
     plant_code: str
     line_code: str
     machine_code: str
+
     model_name: str
     model_version: str
+    engine_mode: str
+
     risk_score: float
     risk_level: str
     failure_next_24h: bool
+
+    failure_probability: Optional[float] = None
+    anomaly_score: Optional[float] = None
+    degradation_index: Optional[float] = None
+
     main_factors: List[str]
     recommendation: str
 
@@ -204,28 +253,54 @@ class BatchPredictionResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Chargement des artefacts IA
+# Model store
 # ---------------------------------------------------------------------------
 
 class ModelStore:
-    """Contient le modèle, les features et les rapports chargés au démarrage."""
+    """
+    Charge les artefacts IA au démarrage.
+
+    Priorité :
+    1. MECHA Hybrid Risk Engine ;
+    2. ancien meilleur modèle ;
+    3. baseline métier.
+    """
 
     def __init__(self) -> None:
         self.feature_columns: List[str] = []
-        self.model = None
+
+        self.risk_engine: Optional[MechaHybridRiskEngine] = None
+        self.fallback_model: Any = None
+
+        self.engine_mode = "not_loaded"
         self.model_name = "not_loaded"
-        self.model_report: Dict[str, object] = {}
+        self.model_version = MODEL_VERSION
+
+        self.risk_engine_report: Dict[str, Any] = {}
+        self.model_report: Dict[str, Any] = {}
         self.feature_importance: pd.DataFrame = pd.DataFrame(columns=["feature", "importance"])
+
         self.loaded = False
         self.load_error: Optional[str] = None
 
     def load(self) -> None:
-        """Charge les artefacts générés par l'entraînement."""
         try:
             self.feature_columns = load_feature_columns(FEATURE_COLUMNS_PATH)
+            self.risk_engine_report = load_json_if_exists(RISK_ENGINE_REPORT_PATH)
             self.model_report = load_json_if_exists(MODEL_REPORT_PATH)
-            self.model, self.model_name = load_best_available_model()
             self.feature_importance = load_feature_importance(FEATURE_IMPORTANCE_PATH)
+
+            if RISK_ENGINE_PATH.exists():
+                self.risk_engine = load_risk_engine(RISK_ENGINE_PATH)
+                self.fallback_model = None
+                self.engine_mode = "hybrid_risk_engine"
+                self.model_name = ENGINE_NAME
+                self.model_version = ENGINE_VERSION
+            else:
+                self.risk_engine = None
+                self.fallback_model, self.model_name = load_best_available_fallback_model()
+                self.engine_mode = "fallback_model" if self.fallback_model is not None else "business_rules_baseline"
+                self.model_version = MODEL_VERSION
 
             self.loaded = True
             self.load_error = None
@@ -238,20 +313,20 @@ class ModelStore:
 def load_feature_columns(path: Path) -> List[str]:
     if not path.exists():
         raise FileNotFoundError(
-            f"Feature list introuvable : {path}. "
-            "Exécute d'abord python ai/src/prepare_dataset.py."
+            f"Feature list not found: {path}. "
+            "Run python ai/src/prepare_dataset.py first."
         )
 
     with path.open("r", encoding="utf-8") as file:
         feature_columns = json.load(file)
 
     if not isinstance(feature_columns, list) or not feature_columns:
-        raise ValueError("feature_columns.json doit contenir une liste non vide.")
+        raise ValueError("feature_columns.json must contain a non-empty list.")
 
     return feature_columns
 
 
-def load_json_if_exists(path: Path) -> Dict[str, object]:
+def load_json_if_exists(path: Path) -> Dict[str, Any]:
     if not path.exists():
         return {}
 
@@ -259,26 +334,18 @@ def load_json_if_exists(path: Path) -> Dict[str, object]:
         return json.load(file)
 
 
-def load_best_available_model():
+def load_best_available_fallback_model() -> Tuple[Any, str]:
     """
-    Charge le meilleur modèle disponible.
-
-    Ordre :
-    1. best_model.joblib ;
-    2. gradient_boosting_model.joblib ;
-    3. random_forest_model.joblib ;
-    4. isolation_forest_model.joblib.
-
-    Si aucun modèle n'est disponible, l'API utilisera uniquement la baseline métier.
+    Charge un ancien modèle si le moteur hybride n'est pas disponible.
     """
-    candidate_models = [
+    candidates = [
         (BEST_MODEL_PATH, "best_model"),
         (GRADIENT_BOOSTING_MODEL_PATH, "gradient_boosting"),
         (RANDOM_FOREST_MODEL_PATH, "random_forest"),
         (ISOLATION_FOREST_MODEL_PATH, "isolation_forest"),
     ]
 
-    for path, name in candidate_models:
+    for path, name in candidates:
         if path.exists():
             return joblib.load(path), name
 
@@ -301,22 +368,29 @@ model_store = ModelStore()
 
 
 # ---------------------------------------------------------------------------
-# Transformation requête API -> features modèle
+# Feature construction
 # ---------------------------------------------------------------------------
 
 def infer_shift_from_hour(hour: int) -> str:
     if 6 <= hour < 14:
         return "morning"
+
     if 14 <= hour < 22:
         return "afternoon"
+
     return "night"
 
 
-def compute_scrap_rate(good_count: int, scrap_count: int, provided_scrap_rate: Optional[float]) -> float:
+def compute_scrap_rate(
+    good_count: int,
+    scrap_count: int,
+    provided_scrap_rate: Optional[float],
+) -> float:
     if provided_scrap_rate is not None:
         return float(provided_scrap_rate)
 
     total = good_count + scrap_count
+
     if total <= 0:
         return 0.0
 
@@ -324,29 +398,23 @@ def compute_scrap_rate(good_count: int, scrap_count: int, provided_scrap_rate: O
 
 
 def build_numeric_values(request: MachinePredictionRequest) -> Dict[str, float]:
-    """
-    Construit les variables numériques nécessaires au modèle.
-
-    Si certaines moyennes glissantes ne sont pas fournies, on utilise une approximation
-    à partir de la valeur instantanée.
-    """
     scrap_rate = compute_scrap_rate(
         good_count=request.good_count,
         scrap_count=request.scrap_count,
         provided_scrap_rate=request.scrap_rate,
     )
 
-    temperature_1h = request.temperature_c_rolling_1h or request.temperature_c
-    temperature_6h = request.temperature_c_rolling_6h or request.temperature_c
+    temperature_1h = request.temperature_c_rolling_1h if request.temperature_c_rolling_1h is not None else request.temperature_c
+    temperature_6h = request.temperature_c_rolling_6h if request.temperature_c_rolling_6h is not None else request.temperature_c
 
-    vibration_1h = request.vibration_rms_rolling_1h or request.vibration_rms
-    vibration_6h = request.vibration_rms_rolling_6h or request.vibration_rms
+    vibration_1h = request.vibration_rms_rolling_1h if request.vibration_rms_rolling_1h is not None else request.vibration_rms
+    vibration_6h = request.vibration_rms_rolling_6h if request.vibration_rms_rolling_6h is not None else request.vibration_rms
 
-    power_1h = request.power_kw_rolling_1h or request.power_kw
-    power_6h = request.power_kw_rolling_6h or request.power_kw
+    power_1h = request.power_kw_rolling_1h if request.power_kw_rolling_1h is not None else request.power_kw
+    power_6h = request.power_kw_rolling_6h if request.power_kw_rolling_6h is not None else request.power_kw
 
-    cycle_1h = request.cycle_time_s_rolling_1h or request.cycle_time_s
-    cycle_6h = request.cycle_time_s_rolling_6h or request.cycle_time_s
+    cycle_1h = request.cycle_time_s_rolling_1h if request.cycle_time_s_rolling_1h is not None else request.cycle_time_s
+    cycle_6h = request.cycle_time_s_rolling_6h if request.cycle_time_s_rolling_6h is not None else request.cycle_time_s
 
     high_temperature_flag = int(request.temperature_c >= 40)
     high_vibration_flag = int(request.vibration_rms >= 0.25)
@@ -370,72 +438,109 @@ def build_numeric_values(request: MachinePredictionRequest) -> Dict[str, float]:
     )
 
     return {
-        "temperature_c": request.temperature_c,
-        "vibration_rms": request.vibration_rms,
-        "power_kw": request.power_kw,
-        "cycle_time_s": request.cycle_time_s,
-        "good_count": request.good_count,
-        "scrap_count": request.scrap_count,
-        "scrap_rate": scrap_rate,
-        "days_since_maintenance": request.days_since_maintenance,
-        "temperature_c_rolling_1h": temperature_1h,
-        "temperature_c_rolling_6h": temperature_6h,
-        "vibration_rms_rolling_1h": vibration_1h,
-        "vibration_rms_rolling_6h": vibration_6h,
-        "power_kw_rolling_1h": power_1h,
-        "power_kw_rolling_6h": power_6h,
-        "cycle_time_s_rolling_1h": cycle_1h,
-        "cycle_time_s_rolling_6h": cycle_6h,
-        "downtime_last_24h_min": request.downtime_last_24h_min,
-        "hour": request.hour,
-        "day_of_week": request.day_of_week,
-        "is_cnc": is_cnc,
-        "is_running": is_running,
-        "high_temperature_flag": high_temperature_flag,
-        "high_vibration_flag": high_vibration_flag,
-        "high_power_flag": high_power_flag,
-        "old_maintenance_flag": old_maintenance_flag,
-        "cycle_drift_flag": cycle_drift_flag,
-        "sensor_anomaly_count": sensor_anomaly_count,
+        "temperature_c": float(request.temperature_c),
+        "vibration_rms": float(request.vibration_rms),
+        "power_kw": float(request.power_kw),
+        "cycle_time_s": float(request.cycle_time_s),
+        "good_count": float(request.good_count),
+        "scrap_count": float(request.scrap_count),
+        "scrap_rate": float(scrap_rate),
+        "days_since_maintenance": float(request.days_since_maintenance),
+        "temperature_c_rolling_1h": float(temperature_1h),
+        "temperature_c_rolling_6h": float(temperature_6h),
+        "vibration_rms_rolling_1h": float(vibration_1h),
+        "vibration_rms_rolling_6h": float(vibration_6h),
+        "power_kw_rolling_1h": float(power_1h),
+        "power_kw_rolling_6h": float(power_6h),
+        "cycle_time_s_rolling_1h": float(cycle_1h),
+        "cycle_time_s_rolling_6h": float(cycle_6h),
+        "downtime_last_24h_min": float(request.downtime_last_24h_min),
+        "hour": float(request.hour),
+        "day_of_week": float(request.day_of_week),
+        "is_cnc": float(is_cnc),
+        "is_running": float(is_running),
+        "high_temperature_flag": float(high_temperature_flag),
+        "high_vibration_flag": float(high_vibration_flag),
+        "high_power_flag": float(high_power_flag),
+        "old_maintenance_flag": float(old_maintenance_flag),
+        "cycle_drift_flag": float(cycle_drift_flag),
+        "sensor_anomaly_count": float(sensor_anomaly_count),
     }
 
 
-def build_feature_row(request: MachinePredictionRequest, feature_columns: List[str]) -> pd.DataFrame:
+def request_metadata(request: MachinePredictionRequest) -> Dict[str, Any]:
+    return {
+        "plant_code": request.plant_code,
+        "plant_name": request.plant_name or request.plant_code,
+        "country": request.country or "UNKNOWN",
+        "line_code": request.line_code,
+        "line_name": request.line_name or request.line_code,
+        "machine_code": request.machine_code,
+        "machine_type": request.machine_type,
+        "machine_role": request.machine_role or request.machine_type,
+        "state": request.state,
+        "shift": request.shift or infer_shift_from_hour(request.hour),
+    }
+
+
+def build_feature_dataframe(
+    request: MachinePredictionRequest,
+    feature_columns: List[str],
+    include_metadata: bool = True,
+) -> pd.DataFrame:
     """
-    Transforme la requête API en DataFrame avec exactement les colonnes attendues
-    par le modèle.
+    Transforme la requête API en DataFrame compatible avec :
+    - le moteur hybride ;
+    - les anciens modèles fallback.
     """
-    row = {feature: 0 for feature in feature_columns}
+    row: Dict[str, Any] = {}
+
+    if include_metadata:
+        row.update(request_metadata(request))
 
     numeric_values = build_numeric_values(request)
+
+    for feature in feature_columns:
+        row[feature] = 0.0
 
     for feature, value in numeric_values.items():
         if feature in row:
             row[feature] = value
 
+    metadata = request_metadata(request)
+
     categorical_values = {
-        "plant_code": request.plant_code,
-        "line_code": request.line_code,
-        "machine_code": request.machine_code,
-        "machine_type": request.machine_type,
-        "state": request.state,
-        "shift": request.shift or infer_shift_from_hour(request.hour),
+        "plant_code": metadata["plant_code"],
+        "line_code": metadata["line_code"],
+        "machine_code": metadata["machine_code"],
+        "machine_type": metadata["machine_type"],
+        "state": metadata["state"],
+        "shift": metadata["shift"],
     }
 
     for category_name, category_value in categorical_values.items():
         encoded_column = f"{category_name}_{category_value}"
 
         if encoded_column in row:
-            row[encoded_column] = 1
+            row[encoded_column] = 1.0
 
-    dataframe = pd.DataFrame([row], columns=feature_columns)
-    dataframe = dataframe.replace([np.inf, -np.inf], np.nan).fillna(0)
+    dataframe = pd.DataFrame([row])
+
+    for feature in feature_columns:
+        if feature not in dataframe.columns:
+            dataframe[feature] = 0.0
+
+    dataframe[feature_columns] = (
+        dataframe[feature_columns]
+        .replace([np.inf, -np.inf], np.nan)
+        .fillna(0)
+    )
 
     return dataframe
 
 
 # ---------------------------------------------------------------------------
-# Prédiction
+# Prediction helpers
 # ---------------------------------------------------------------------------
 
 def baseline_rule_score(request: MachinePredictionRequest) -> float:
@@ -452,48 +557,6 @@ def baseline_rule_score(request: MachinePredictionRequest) -> float:
     )
 
     return round(float(min(max(score, 0.0), 1.0)), 4)
-
-
-def predict_risk_score(model, feature_row: pd.DataFrame, request: MachinePredictionRequest) -> Tuple[float, bool]:
-    """
-    Calcule le score de risque.
-
-    Si le modèle supervisé propose predict_proba, on utilise la probabilité de classe 1.
-    Si c'est un Isolation Forest, on transforme le score d'anomalie.
-    Si aucun modèle n'est disponible, on utilise la baseline métier.
-    """
-    if model is None:
-        score = baseline_rule_score(request)
-        return score, score >= WARNING_THRESHOLD
-
-    if hasattr(model, "predict_proba"):
-        probability = model.predict_proba(feature_row)[0]
-
-        if len(probability) >= 2:
-            score = round(float(probability[1]), 4)
-            prediction = bool(score >= WARNING_THRESHOLD)
-            return score, prediction
-
-    if hasattr(model, "predict"):
-        raw_prediction = model.predict(feature_row)[0]
-
-        # Isolation Forest : -1 = anomalie, 1 = normal.
-        if raw_prediction == -1:
-            if hasattr(model, "decision_function"):
-                anomaly_score = -float(model.decision_function(feature_row)[0])
-                score = round(float(1 / (1 + np.exp(-anomaly_score * 5))), 4)
-            else:
-                score = 0.80
-
-            return score, True
-
-        # Classifier classique : 0/1.
-        prediction = bool(int(raw_prediction) == 1)
-        score = 0.80 if prediction else 0.20
-        return score, prediction
-
-    score = baseline_rule_score(request)
-    return score, score >= WARNING_THRESHOLD
 
 
 def risk_level_from_score(score: float, prediction: bool) -> str:
@@ -518,14 +581,8 @@ def recommendation_from_risk_level(risk_level: str) -> str:
 
 def explain_main_factors(
     request: MachinePredictionRequest,
-    feature_importance: pd.DataFrame,
     max_factors: int = 5,
 ) -> List[str]:
-    """
-    Retourne une explication simple.
-
-    On privilégie les facteurs métier compréhensibles plutôt qu'une explication opaque.
-    """
     values = build_numeric_values(request)
     factors: List[str] = []
 
@@ -547,14 +604,103 @@ def explain_main_factors(
     if values["cycle_drift_flag"] == 1:
         factors.append("Cycle time drift detected")
 
-    if not factors and not feature_importance.empty:
-        top_features = feature_importance.head(max_factors)["feature"].tolist()
-        factors.extend([f"Model important feature: {feature}" for feature in top_features])
-
     if not factors:
         factors.append("No major abnormal factor detected")
 
     return factors[:max_factors]
+
+
+def predict_with_hybrid_engine(request: MachinePredictionRequest) -> PredictionResponse:
+    if model_store.risk_engine is None:
+        raise ValueError("Hybrid risk engine is not loaded.")
+
+    df = build_feature_dataframe(
+        request=request,
+        feature_columns=model_store.feature_columns,
+        include_metadata=True,
+    )
+
+    prediction = model_store.risk_engine.predict_dataframe(df).iloc[0].to_dict()
+
+    risk_score = float(prediction.get("final_risk_score", 0.0))
+    risk_level = str(prediction.get("risk_level", "normal"))
+    failure_next_24h = bool(prediction.get("failure_next_24h", False))
+
+    main_factors_raw = prediction.get("main_factors", [])
+    if isinstance(main_factors_raw, list):
+        main_factors = [str(item) for item in main_factors_raw]
+    else:
+        main_factors = [str(main_factors_raw)]
+
+    return PredictionResponse(
+        plant_code=request.plant_code,
+        line_code=request.line_code,
+        machine_code=request.machine_code,
+        model_name=str(prediction.get("model_name", ENGINE_NAME)),
+        model_version=str(prediction.get("model_version", ENGINE_VERSION)),
+        engine_mode=model_store.engine_mode,
+        risk_score=round(risk_score, 4),
+        risk_level=risk_level,
+        failure_next_24h=failure_next_24h,
+        failure_probability=round(float(prediction.get("failure_probability", 0.0)), 4),
+        anomaly_score=round(float(prediction.get("anomaly_score", 0.0)), 4),
+        degradation_index=round(float(prediction.get("degradation_index", 0.0)), 4),
+        main_factors=main_factors,
+        recommendation=str(prediction.get("recommendation", recommendation_from_risk_level(risk_level))),
+    )
+
+
+def predict_with_fallback_model(request: MachinePredictionRequest) -> PredictionResponse:
+    feature_df = build_feature_dataframe(
+        request=request,
+        feature_columns=model_store.feature_columns,
+        include_metadata=False,
+    )
+
+    x = feature_df[model_store.feature_columns]
+
+    if model_store.fallback_model is None:
+        score = baseline_rule_score(request)
+        prediction = bool(score >= WARNING_THRESHOLD)
+    elif hasattr(model_store.fallback_model, "predict_proba"):
+        probability = model_store.fallback_model.predict_proba(x)[0]
+        if len(probability) >= 2:
+            score = round(float(probability[1]), 4)
+            prediction = bool(score >= WARNING_THRESHOLD)
+        else:
+            score = baseline_rule_score(request)
+            prediction = bool(score >= WARNING_THRESHOLD)
+    elif hasattr(model_store.fallback_model, "predict"):
+        raw_prediction = model_store.fallback_model.predict(x)[0]
+
+        if raw_prediction == -1:
+            score = 0.80
+            prediction = True
+        else:
+            prediction = bool(int(raw_prediction) == 1)
+            score = 0.80 if prediction else 0.20
+    else:
+        score = baseline_rule_score(request)
+        prediction = bool(score >= WARNING_THRESHOLD)
+
+    risk_level = risk_level_from_score(score, prediction)
+
+    return PredictionResponse(
+        plant_code=request.plant_code,
+        line_code=request.line_code,
+        machine_code=request.machine_code,
+        model_name=model_store.model_name,
+        model_version=model_store.model_version,
+        engine_mode=model_store.engine_mode,
+        risk_score=round(float(score), 4),
+        risk_level=risk_level,
+        failure_next_24h=prediction,
+        failure_probability=round(float(score), 4),
+        anomaly_score=None,
+        degradation_index=None,
+        main_factors=explain_main_factors(request),
+        recommendation=recommendation_from_risk_level(risk_level),
+    )
 
 
 def build_prediction_response(request: MachinePredictionRequest) -> PredictionResponse:
@@ -564,39 +710,26 @@ def build_prediction_response(request: MachinePredictionRequest) -> PredictionRe
             detail={
                 "message": "Model artifacts are not loaded.",
                 "error": model_store.load_error,
-                "help": "Run generate_ai_dataset.py, prepare_dataset.py and train_models.py first."
+                "help": (
+                    "Run generate_ai_dataset.py, prepare_dataset.py, train_models.py "
+                    "and train_risk_engine.py first."
+                ),
             },
         )
 
-    feature_row = build_feature_row(request, model_store.feature_columns)
+    if model_store.risk_engine is not None:
+        try:
+            return predict_with_hybrid_engine(request)
+        except Exception as error:
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "message": "Hybrid risk engine prediction failed.",
+                    "error": str(error),
+                },
+            ) from error
 
-    risk_score, predicted_failure = predict_risk_score(
-        model=model_store.model,
-        feature_row=feature_row,
-        request=request,
-    )
-
-    risk_level = risk_level_from_score(risk_score, predicted_failure)
-
-    main_factors = explain_main_factors(
-        request=request,
-        feature_importance=model_store.feature_importance,
-    )
-
-    recommendation = recommendation_from_risk_level(risk_level)
-
-    return PredictionResponse(
-        plant_code=request.plant_code,
-        line_code=request.line_code,
-        machine_code=request.machine_code,
-        model_name=model_store.model_name,
-        model_version=MODEL_VERSION,
-        risk_score=risk_score,
-        risk_level=risk_level,
-        failure_next_24h=predicted_failure,
-        main_factors=main_factors,
-        recommendation=recommendation,
-    )
+    return predict_with_fallback_model(request)
 
 
 # ---------------------------------------------------------------------------
@@ -607,9 +740,10 @@ app = FastAPI(
     title="MECHA Predict AI API",
     description=(
         "API de maintenance prédictive pour le projet MSPR 2 MECHA. "
-        "Elle expose un modèle IA capable d'estimer le risque machine dans les prochaines 24 heures."
+        "Elle expose le MECHA Hybrid Risk Engine capable d'estimer le risque "
+        "machine dans les prochaines 24 heures."
     ),
-    version="1.0.0",
+    version="2.0.0",
 )
 
 
@@ -624,62 +758,81 @@ def root() -> Dict[str, str]:
         "service": "MECHA Predict AI API",
         "status": "running",
         "docs": "/docs",
+        "preferred_model": "MECHA Hybrid Risk Engine",
     }
 
 
 @app.get("/health")
-def health() -> Dict[str, object]:
+def health() -> Dict[str, Any]:
     return {
         "status": "ok" if model_store.loaded else "degraded",
         "model_loaded": model_store.loaded,
+        "engine_mode": model_store.engine_mode,
         "model_name": model_store.model_name,
+        "model_version": model_store.model_version,
+        "hybrid_engine_loaded": model_store.risk_engine is not None,
         "feature_count": len(model_store.feature_columns),
         "load_error": model_store.load_error,
     }
 
 
 @app.get("/model-info")
-def model_info() -> Dict[str, object]:
+def model_info() -> Dict[str, Any]:
     if not model_store.loaded:
         raise HTTPException(
             status_code=503,
             detail=model_store.load_error or "Model not loaded",
         )
 
-    best_model_from_report = model_store.model_report.get("best_model", {})
-
     return {
+        "engine_mode": model_store.engine_mode,
         "model_name": model_store.model_name,
-        "model_version": MODEL_VERSION,
+        "model_version": model_store.model_version,
         "target": TARGET_COLUMN,
         "feature_count": len(model_store.feature_columns),
-        "best_model_from_training_report": best_model_from_report,
+        "hybrid_engine_loaded": model_store.risk_engine is not None,
         "thresholds": {
             "warning_threshold": WARNING_THRESHOLD,
             "critical_threshold": CRITICAL_THRESHOLD,
         },
+        "hybrid_engine_report_available": bool(model_store.risk_engine_report),
+        "fallback_model_report_available": bool(model_store.model_report),
         "artifacts": {
+            "risk_engine": str(RISK_ENGINE_PATH),
+            "risk_engine_report": str(RISK_ENGINE_REPORT_PATH),
             "feature_columns": str(FEATURE_COLUMNS_PATH),
-            "model_report": str(MODEL_REPORT_PATH),
-            "best_model": str(BEST_MODEL_PATH),
+            "fallback_best_model": str(BEST_MODEL_PATH),
         },
     }
 
 
 @app.get("/metrics")
-def metrics() -> Dict[str, object]:
-    if not model_store.model_report:
-        raise HTTPException(
-            status_code=404,
-            detail="model_report.json not found. Run train_models.py first.",
-        )
+def metrics() -> Dict[str, Any]:
+    if model_store.risk_engine_report:
+        return {
+            "engine_mode": "hybrid_risk_engine",
+            "report_type": "risk_engine_report",
+            "evaluation": model_store.risk_engine_report.get("evaluation", {}),
+            "engine_configuration": model_store.risk_engine_report.get("engine_configuration", {}),
+            "risk_level_distribution": model_store.risk_engine_report.get("risk_level_distribution", {}),
+            "business_interpretation": model_store.risk_engine_report.get("business_interpretation", {}),
+            "limitations": model_store.risk_engine_report.get("limitations", []),
+        }
 
-    return {
-        "metrics": model_store.model_report.get("metrics", []),
-        "best_model": model_store.model_report.get("best_model", {}),
-        "business_interpretation": model_store.model_report.get("business_interpretation", {}),
-        "limitations": model_store.model_report.get("important_limitations", []),
-    }
+    if model_store.model_report:
+        return {
+            "engine_mode": "fallback_model",
+            "report_type": "model_report",
+            "metrics": model_store.model_report.get("metrics", []),
+            "best_model": model_store.model_report.get("best_model", {}),
+            "business_interpretation": model_store.model_report.get("business_interpretation", {}),
+            "limitations": model_store.model_report.get("important_limitations", []),
+        }
+
+    raise HTTPException(
+        status_code=404,
+        detail="No model report found. Run train_models.py and train_risk_engine.py first.",
+    )
 
 
 @app.post("/predict", response_model=PredictionResponse)
@@ -689,7 +842,10 @@ def predict(request: MachinePredictionRequest) -> PredictionResponse:
 
 @app.post("/predict-batch", response_model=BatchPredictionResponse)
 def predict_batch(request: BatchPredictionRequest) -> BatchPredictionResponse:
-    predictions = [build_prediction_response(machine) for machine in request.machines]
+    predictions = [
+        build_prediction_response(machine)
+        for machine in request.machines
+    ]
 
     return BatchPredictionResponse(predictions=predictions)
 
@@ -703,9 +859,13 @@ def demo_zaragoza_cnc02() -> PredictionResponse:
     """
     request = MachinePredictionRequest(
         plant_code="PLANT_ES_ZAZ",
+        plant_name="MECHA_ES_Zaragoza",
+        country="Spain",
         line_code="LINE_ES_B_PM",
+        line_name="Precision Machining B",
         machine_code="CNC-02",
         machine_type="CNC",
+        machine_role="Finishing machining",
         state="RUN",
         shift="afternoon",
         temperature_c=41.2,
@@ -738,9 +898,13 @@ def demo_normal_machine() -> PredictionResponse:
     """
     request = MachinePredictionRequest(
         plant_code="PLANT_FR_LYO",
+        plant_name="MECHA_FR_Lyon",
+        country="France",
         line_code="LINE_FR_C_PM",
+        line_name="Precision Machining C",
         machine_code="CNC-01",
         machine_type="CNC",
+        machine_role="Rough machining",
         state="RUN",
         shift="morning",
         temperature_c=34.5,

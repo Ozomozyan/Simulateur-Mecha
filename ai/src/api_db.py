@@ -1,5 +1,5 @@
 """
-MSPR 2 MECHA - API IA avec intégration PostgreSQL
+MSPR 2 MECHA - API IA hybride avec intégration PostgreSQL
 
 Objectif
 --------
@@ -10,12 +10,7 @@ Il ajoute :
 - stockage des prédictions dans la table ai_predictions ;
 - consultation des dernières prédictions ;
 - consultation des prédictions critiques ;
-- endpoints de démonstration pour stocker une prédiction.
-
-Pourquoi un fichier séparé ?
-----------------------------
-Nous gardons ai/src/api.py comme API de prédiction pure.
-Ce fichier ajoute la couche d'intégration applicative avec PostgreSQL.
+- endpoints de démonstration pour stocker une prédiction hybride.
 
 Lancement
 ---------
@@ -84,31 +79,58 @@ class DbHealthResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 def request_to_dict(request: MachinePredictionRequest) -> Dict[str, Any]:
-    """
-    Convertit la requête Pydantic en dictionnaire.
-    Compatible avec Pydantic v2.
-    """
     return request.model_dump()
 
 
 def prediction_to_dict(prediction: PredictionResponse) -> Dict[str, Any]:
     """
-    Convertit la réponse de prédiction en dictionnaire.
-    Compatible avec Pydantic v2.
+    Convertit une prédiction enrichie en dictionnaire.
+
+    La table PostgreSQL actuelle stocke les champs principaux :
+    - risk_score ;
+    - risk_level ;
+    - failure_next_24h ;
+    - main_factors ;
+    - recommendation.
+
+    Les champs supplémentaires du moteur hybride sont conservés dans source_request
+    via l'endpoint /predict-and-store, afin de garder la table simple.
     """
     return prediction.model_dump()
 
 
+def build_source_request_with_engine_details(
+    request: MachinePredictionRequest,
+    prediction: PredictionResponse,
+) -> Dict[str, Any]:
+    """
+    Stocke la requête d'origine + les détails du moteur hybride.
+
+    Cela permet de conserver en base les nouveaux scores sans changer immédiatement
+    la table ai_predictions.
+    """
+    source = request.model_dump()
+
+    source["_hybrid_engine_details"] = {
+        "engine_mode": prediction.engine_mode,
+        "failure_probability": prediction.failure_probability,
+        "anomaly_score": prediction.anomaly_score,
+        "degradation_index": prediction.degradation_index,
+    }
+
+    return source
+
+
 def predict_and_store_one(request: MachinePredictionRequest) -> StoredPredictionResponse:
-    """
-    Exécute une prédiction puis la stocke en base.
-    """
     prediction = build_prediction_response(request)
 
     try:
         db_row = insert_prediction(
             prediction=prediction_to_dict(prediction),
-            source_request=request_to_dict(request),
+            source_request=build_source_request_with_engine_details(
+                request=request,
+                prediction=prediction,
+            ),
         )
     except Exception as error:
         raise HTTPException(
@@ -143,7 +165,6 @@ def startup_db_event() -> None:
     try:
         init_prediction_schema()
     except Exception:
-        # On évite de bloquer complètement l'API si la base n'est pas disponible.
         pass
 
 
@@ -154,10 +175,7 @@ def startup_db_event() -> None:
 @app.post("/db/init")
 def db_init() -> Dict[str, Any]:
     """
-    Initialise ou réinitialise la structure de stockage des prédictions IA.
-
-    Cet endpoint exécute :
-    stack/postgres/ai/05_ai_predictions.sql
+    Initialise la structure de stockage des prédictions IA.
     """
     try:
         return init_prediction_schema()
@@ -192,7 +210,7 @@ def db_health() -> DbHealthResponse:
 @app.post("/predict-and-store", response_model=StoredPredictionResponse)
 def predict_and_store(request: MachinePredictionRequest) -> StoredPredictionResponse:
     """
-    Prédit le risque machine puis stocke le résultat dans PostgreSQL.
+    Prédit le risque machine avec le moteur hybride puis stocke le résultat.
     """
     return predict_and_store_one(request)
 
@@ -287,7 +305,7 @@ def summary_by_plant() -> PredictionListResponse:
 
 
 # ---------------------------------------------------------------------------
-# Endpoints de démonstration avec stockage
+# Demo endpoints with storage
 # ---------------------------------------------------------------------------
 
 @app.get("/demo/store-zaz-cnc02", response_model=StoredPredictionResponse)
@@ -298,9 +316,13 @@ def demo_store_zaragoza_cnc02() -> StoredPredictionResponse:
     """
     request = MachinePredictionRequest(
         plant_code="PLANT_ES_ZAZ",
+        plant_name="MECHA_ES_Zaragoza",
+        country="Spain",
         line_code="LINE_ES_B_PM",
+        line_name="Precision Machining B",
         machine_code="CNC-02",
         machine_type="CNC",
+        machine_role="Finishing machining",
         state="RUN",
         shift="afternoon",
         temperature_c=41.2,
@@ -334,9 +356,13 @@ def demo_store_normal_machine() -> StoredPredictionResponse:
     """
     request = MachinePredictionRequest(
         plant_code="PLANT_FR_LYO",
+        plant_name="MECHA_FR_Lyon",
+        country="France",
         line_code="LINE_FR_C_PM",
+        line_name="Precision Machining C",
         machine_code="CNC-01",
         machine_type="CNC",
+        machine_role="Rough machining",
         state="RUN",
         shift="morning",
         temperature_c=34.5,
