@@ -1,41 +1,17 @@
 """
-MSPR 2 MECHA - MECHA Hybrid Risk Engine
+Moteur de risque hybride MECHA.
 
-Objectif
---------
-Ce module contient un moteur de risque hybride conçu pour le cas d'usage
-de maintenance prédictive MECHA.
+On ne se repose pas sur un seul modèle ML. On combine trois signaux puis on les
+fusionne en un score de risque unique :
+- un modèle supervisé pour la proba de panne,
+- une détection d'anomalies,
+- un index de dégradation calculé par rapport au comportement normal de la machine.
 
-Au lieu d'utiliser uniquement un modèle de machine learning isolé, le moteur combine :
+La raison : en vrai, les pannes étiquetées sont rares et souvent incomplètes,
+donc un supervisé tout seul ne suffit pas.
 
-1. un modèle supervisé de prédiction de panne ;
-2. un modèle non supervisé de détection d'anomalies ;
-3. un index de dégradation métier basé sur les écarts machine ;
-4. une fusion finale en score de risque exploitable.
-
-Pourquoi ce moteur ?
---------------------
-Dans un contexte industriel réel, les labels de panne sont souvent rares,
-incomplets ou bruités. Un modèle supervisé seul peut donc être insuffisant.
-
-Le moteur hybride MECHA permet de combiner :
-- la capacité prédictive d'un modèle supervisé ;
-- la capacité de détection d'anomalies ;
-- une logique métier explicable ;
-- des seuils de risque compréhensibles par les équipes maintenance.
-
-Sortie principale
------------------
-Pour chaque machine, le moteur retourne :
-
-- failure_probability ;
-- anomaly_score ;
-- degradation_index ;
-- final_risk_score ;
-- risk_level ;
-- failure_next_24h ;
-- main_factors ;
-- recommendation.
+Sortie par machine : failure_probability, anomaly_score, degradation_index,
+final_risk_score, risk_level, failure_next_24h, main_factors, recommendation.
 """
 
 from __future__ import annotations
@@ -109,18 +85,7 @@ FACTOR_LABELS = {
 
 @dataclass
 class HybridWeights:
-    """
-    Pondération finale du moteur hybride.
-
-    supervised_weight :
-        Importance de la probabilité de panne issue du modèle supervisé.
-
-    anomaly_weight :
-        Importance du score d'anomalie.
-
-    degradation_weight :
-        Importance de l'index métier de dégradation.
-    """
+    """Poids de la fusion finale : supervisé / anomalie / dégradation."""
 
     supervised_weight: float = 0.55
     anomaly_weight: float = 0.25
@@ -129,9 +94,7 @@ class HybridWeights:
 
 @dataclass
 class RiskThresholds:
-    """
-    Seuils métier utilisés pour transformer le score final en niveau de risque.
-    """
+    """Seuils pour passer du score final au niveau de risque."""
 
     warning_threshold: float = 0.50
     critical_threshold: float = 0.80
@@ -157,11 +120,7 @@ def safe_float(value: Any, default: float = 0.0) -> float:
 
 
 def normalize_score(value: float, low: float, high: float) -> float:
-    """
-    Normalise une valeur entre 0 et 1 selon deux bornes.
-
-    Si high == low, on retourne 0 pour éviter une division par zéro.
-    """
+    """Ramène une valeur entre 0 et 1 selon deux bornes (0 si les bornes sont égales)."""
     if high <= low:
         return 0.0
 
@@ -181,14 +140,8 @@ def recommendation_from_level(risk_level: str) -> str:
 
 class MechaHybridRiskEngine:
     """
-    Moteur hybride de risque pour la maintenance prédictive MECHA.
-
-    Ce moteur combine :
-    - RandomForestClassifier pour la probabilité de panne ;
-    - IsolationForest pour l'anomalie ;
-    - profils de référence par machine ;
-    - index de dégradation métier ;
-    - score final fusionné.
+    Random Forest (proba de panne) + Isolation Forest (anomalie) + index de
+    dégradation par machine, le tout fusionné en un score final.
     """
 
     def __init__(
@@ -225,12 +178,8 @@ class MechaHybridRiskEngine:
 
     def fit(self, train_df: pd.DataFrame) -> "MechaHybridRiskEngine":
         """
-        Entraîne les composants du moteur hybride.
-
-        train_df doit contenir :
-        - les colonnes features préparées ;
-        - la colonne cible failure_next_24h ;
-        - idéalement les colonnes metadata plant_code, machine_code, machine_type.
+        Entraîne les composants du moteur. train_df doit avoir les features, la
+        cible failure_next_24h et idéalement plant_code / machine_code / machine_type.
         """
         self._validate_training_dataframe(train_df)
 
@@ -291,12 +240,7 @@ class MechaHybridRiskEngine:
         x_train: pd.DataFrame,
         y_train: pd.Series,
     ) -> RandomForestClassifier:
-        """
-        Entraîne le modèle supervisé.
-
-        Random Forest est utilisé car il est robuste, compatible avec des données
-        tabulaires et explicable via les importances de variables.
-        """
+        """Random Forest : robuste sur du tabulaire et explicable via les importances."""
         model = RandomForestClassifier(
             n_estimators=350,
             max_depth=14,
@@ -317,9 +261,7 @@ class MechaHybridRiskEngine:
         y_train: pd.Series,
     ) -> IsolationForest:
         """
-        Entraîne le modèle d'anomalie.
-
-        On entraîne de préférence sur les observations normales, car le but est
+        Isolation Forest. On l'entraîne plutôt sur les points normaux : le but est
         d'apprendre le comportement nominal de la machine.
         """
         normal_mask = y_train == 0
@@ -342,10 +284,8 @@ class MechaHybridRiskEngine:
 
     def _fit_anomaly_calibration(self, x_train: pd.DataFrame) -> None:
         """
-        Calibre la normalisation du score d'anomalie.
-
-        IsolationForest donne un score brut qui n'est pas naturellement entre 0 et 1.
-        On utilise les percentiles 5 et 95 pour obtenir un score exploitable.
+        Calibre le score d'anomalie. Le brut d'IsolationForest n'est pas entre 0 et 1,
+        donc on se cale sur les percentiles 5 et 95.
         """
         if self.anomaly_model is None:
             self.anomaly_low_ = 0.0
@@ -366,11 +306,7 @@ class MechaHybridRiskEngine:
             self.anomaly_high_ = 1.0
 
     def _fit_baseline_profiles(self, train_df: pd.DataFrame) -> None:
-        """
-        Calcule les profils de référence.
-
-        Les profils servent à comparer une machine avec son comportement normal.
-        """
+        """Calcule les profils de référence, pour comparer une machine à son comportement normal."""
         available_columns = [
             col for col in BASELINE_NUMERIC_COLUMNS
             if col in train_df.columns
@@ -420,10 +356,8 @@ class MechaHybridRiskEngine:
 
     def predict_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
         """
-        Retourne les prédictions hybrides pour un DataFrame.
-
-        Le DataFrame doit contenir les feature_columns.
-        Les colonnes metadata sont conservées si elles existent.
+        Prédictions hybrides pour un DataFrame (doit contenir les feature_columns).
+        Les colonnes metadata sont gardées si elles sont là.
         """
         self._check_fitted()
 
@@ -501,11 +435,7 @@ class MechaHybridRiskEngine:
         return np.array(normalized, dtype=float)
 
     def _compute_degradation_for_row(self, row: pd.Series) -> Dict[str, Any]:
-        """
-        Calcule l'index de dégradation métier pour une ligne.
-
-        L'index compare les valeurs actuelles avec le profil normal de la machine.
-        """
+        """Index de dégradation d'une ligne : écart entre l'état courant et le profil normal."""
         profile = self._select_profile(row)
 
         components = {
@@ -537,12 +467,7 @@ class MechaHybridRiskEngine:
         }
 
     def _select_profile(self, row: pd.Series) -> Dict[str, Dict[str, float]]:
-        """
-        Sélectionne le meilleur profil disponible :
-        1. profil usine + machine ;
-        2. profil type machine ;
-        3. profil global.
-        """
+        """Prend le profil le plus précis dispo : machine, sinon type de machine, sinon global."""
         plant_code = str(row.get("plant_code", ""))
         machine_code = str(row.get("machine_code", ""))
         machine_type = str(row.get("machine_type", ""))
@@ -564,10 +489,8 @@ class MechaHybridRiskEngine:
         column: str,
     ) -> float:
         """
-        Calcule un écart positif robuste.
-
-        Si la valeur actuelle est au-dessus du profil normal, le score augmente.
-        Si elle est inférieure ou proche du profil normal, le score reste faible.
+        Écart positif robuste : le score monte quand la valeur dépasse le profil
+        normal, et reste bas quand elle est en dessous ou proche.
         """
         value = safe_float(row.get(column), 0.0)
         stats = profile.get(column) or self.global_profile.get(column)
@@ -619,11 +542,7 @@ class MechaHybridRiskEngine:
         return clamp01(value / 5.0)
 
     def _trend_score(self, row: pd.Series) -> float:
-        """
-        Calcule un score de tendance récente.
-
-        Une moyenne 1h supérieure à la moyenne 6h indique une dérive récente.
-        """
+        """Tendance récente : une moyenne 1h au-dessus de la 6h signale une dérive."""
         scores: List[float] = []
 
         for short_col, long_col, _ in TREND_PAIRS:

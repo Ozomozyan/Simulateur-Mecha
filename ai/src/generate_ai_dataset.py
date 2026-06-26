@@ -1,33 +1,15 @@
 ﻿"""
-MSPR 2 MECHA - Génération du dataset IA
+Génération du dataset IA (données industrielles simulées).
 
-Objectif
---------
-Ce script génère un jeu de données industriel simulé pour le projet MECHA Predict AI.
+Sert à entraîner le modèle de maintenance prédictive : prédire si une machine CNC
+risque une panne ou un comportement anormal dans les 24h. On écrit deux fichiers,
+le brut (ai/data/raw/mecha_ai_raw.csv) et le nettoyé (ai/data/processed/mecha_ai_dataset.csv).
 
-Le dataset sert à entraîner un modèle de maintenance prédictive capable de prédire
-si une machine CNC présente un risque de panne ou de comportement anormal dans
-les prochaines 24 heures.
+Données simulées : le cahier des charges MSPR l'autorise, ça reste cohérent avec
+le PoC de la MSPR 1 et ça évite toute donnée industrielle confidentielle.
 
-Le script produit deux fichiers :
-- ai/data/raw/mecha_ai_raw.csv
-- ai/data/processed/mecha_ai_dataset.csv
-
-Pourquoi des données simulées ?
--------------------------------
-Le cahier des charges MSPR autorise l'utilisation de données publiques ou simulées.
-Dans notre cas, les données sont simulées pour rester cohérentes avec le PoC MECHA
-de la MSPR 1 et éviter toute donnée industrielle confidentielle.
-
-Exécution
----------
-Depuis la racine du projet :
-
-python ai/src/generate_ai_dataset.py
-
-Optionnel :
-
-python ai/src/generate_ai_dataset.py --days 14 --freq-min 10 --seed 42
+    python ai/src/generate_ai_dataset.py
+    python ai/src/generate_ai_dataset.py --days 14 --freq-min 10 --seed 42
 """
 
 from __future__ import annotations
@@ -168,12 +150,8 @@ RAW_COLUMNS = [
 
 def planned_production_state(timestamp: pd.Timestamp, rng: np.random.Generator) -> str:
     """
-    Détermine l'état général d'une machine selon l'heure.
-
-    Hypothèse métier :
-    - MECHA produit sur deux shifts principaux : 06:00-14:00 et 14:00-22:00.
-    - La nuit, les machines sont majoritairement IDLE.
-    - De petits micro-arrêts peuvent apparaître pendant les shifts.
+    État de la machine selon l'heure. MECHA tourne sur deux shifts (6h-14h et
+    14h-22h) ; la nuit c'est surtout de l'IDLE, avec quelques micro-arrêts en journée.
     """
     hour = timestamp.hour
 
@@ -211,15 +189,9 @@ def scenario_degradation_factor(
     total_days: int,
 ) -> float:
     """
-    Crée des scénarios métiers réalistes.
-
-    Scénario principal :
-    - Zaragoza / CNC-02 présente des signaux précurseurs de panne :
-      vibration, puissance et température montent progressivement.
-
-    Scénario secondaire :
-    - Toulouse / CNC-01 présente une dérive progressive, utile pour relier
-      maintenance prédictive et qualité produit.
+    Deux scénarios pour rendre les données parlantes. Zaragoza / CNC-02 part vers
+    la panne (vibration, puissance et température montent peu à peu). Toulouse /
+    CNC-01 a une dérive plus douce, qui relie maintenance et qualité produit.
     """
     day_index = (timestamp.normalize() - start_ts.normalize()).days
 
@@ -247,11 +219,8 @@ def simulate_days_since_maintenance(
     rng: np.random.Generator,
 ) -> int:
     """
-    Simule l'âge de maintenance.
-
-    Pour rendre le scénario IA compréhensible :
-    - Zaragoza / CNC-02 a un âge de maintenance élevé.
-    - Les autres machines ont un âge plus normal.
+    Âge de maintenance. On pousse Zaragoza / CNC-02 vers un âge élevé pour
+    appuyer le scénario ; les autres machines restent dans des valeurs normales.
     """
     if plant_code == "PLANT_ES_ZAZ" and machine_code == "CNC-02":
         return 62 + day_index
@@ -272,13 +241,8 @@ def simulate_sensor_values(
     rng: np.random.Generator,
 ) -> Dict[str, float]:
     """
-    Génère température, vibration, puissance et temps de cycle.
-
-    Les valeurs augmentent avec :
-    - la dégradation simulée ;
-    - l'ancienneté de la maintenance ;
-    - le bruit normal des capteurs ;
-    - certains pics horaires.
+    Génère température, vibration, puissance et temps de cycle. Tout monte avec la
+    dégradation, l'âge de maintenance, le bruit capteur et quelques pics horaires.
     """
     hour = timestamp.hour
 
@@ -346,10 +310,8 @@ def simulate_production_counts(
     rng: np.random.Generator,
 ) -> Dict[str, float]:
     """
-    Simule la production et les rebuts.
-
-    Les machines CNC produisent des pièces.
-    Le poste QC contrôle plutôt qu'il ne produit directement.
+    Production et rebuts. Les CNC produisent des pièces, le poste QC contrôle
+    plutôt qu'il ne produit.
     """
     if state != "RUN":
         return {
@@ -386,12 +348,9 @@ def simulate_events(
     rng: np.random.Generator,
 ) -> Dict[str, object]:
     """
-    Simule les événements d'arrêt, maintenance et panne.
-
-    Important :
-    - failure_event n'est pas une feature utilisée par le modèle.
-    - C'est un signal de vérité terrain simulé pour construire le label
-      failure_next_24h.
+    Événements d'arrêt, de maintenance et de panne. Attention : failure_event
+    n'est pas une feature du modèle, c'est la vérité terrain simulée qui sert à
+    construire le label failure_next_24h.
     """
     downtime_event = False
     downtime_reason = "NONE"
@@ -442,11 +401,8 @@ def inject_raw_data_quality_issues(
     rng: np.random.Generator,
 ) -> pd.DataFrame:
     """
-    Injecte volontairement quelques imperfections dans le fichier brut.
-
-    Objectif pédagogique :
-    montrer que le fichier raw n'est pas utilisé directement et qu'une phase
-    de préparation est nécessaire avant l'apprentissage.
+    Salit volontairement le fichier brut. Ça montre que le raw n'est pas utilisé
+    tel quel et qu'il faut une étape de préparation avant l'apprentissage.
     """
     df = df.copy()
 
@@ -565,14 +521,9 @@ def generate_raw_dataset(
 
 def clean_raw_dataset(raw_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Nettoie les données brutes.
-
-    Règles simples :
-    - timestamp converti au format datetime ;
-    - température manquante imputée par médiane groupe machine ;
-    - puissance négative remise à 0 ;
-    - vibration aberrante plafonnée ;
-    - valeurs numériques arrondies.
+    Nettoyage du brut : timestamp en datetime, température manquante remplacée
+    par la médiane de la machine, puissance négative remise à 0, vibration
+    aberrante plafonnée, et arrondis.
     """
     df = raw_df.copy()
 
@@ -608,16 +559,9 @@ def add_features_and_labels(
     freq_min: int,
 ) -> pd.DataFrame:
     """
-    Ajoute les variables nécessaires à l'apprentissage.
-
-    Variables créées :
-    - moyennes glissantes 1h ;
-    - moyennes glissantes 6h ;
-    - downtime_last_24h_min ;
-    - sensor_anomaly_count ;
-    - target failure_next_24h ;
-    - risk_score_simulated ;
-    - risk_level.
+    Construit les variables d'apprentissage : moyennes glissantes 1h et 6h,
+    downtime_last_24h_min, sensor_anomaly_count, la cible failure_next_24h, et
+    un risk_score_simulated / risk_level.
     """
     df = cleaned_df.copy()
     df = df.sort_values(["plant_code", "machine_code", "timestamp"]).reset_index(drop=True)
@@ -673,9 +617,8 @@ def add_features_and_labels(
         + df["cycle_drift_flag"]
     )
 
-    # Target : failure_next_24h.
-    # On regarde dans le futur pour créer le label pédagogique.
-    # Cette colonne est la vérité terrain simulée et ne sera pas utilisée comme feature.
+    # Target failure_next_24h : on regarde dans le futur pour fabriquer le label.
+    # C'est de la vérité terrain simulée, pas une feature.
     df["failure_event_int"] = df["failure_event"].astype(int)
 
     def future_max_failure(series: pd.Series) -> pd.Series:

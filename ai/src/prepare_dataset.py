@@ -1,42 +1,15 @@
 """
-MSPR 2 MECHA - Préparation du dataset pour l'apprentissage automatique
+Préparation du dataset pour l'entraînement.
 
-Objectif
---------
-Ce script transforme le dataset IA généré par `generate_ai_dataset.py` en dataset
-prêt pour l'entraînement des modèles de machine learning.
+Prend la sortie de generate_ai_dataset.py et en fait des fichiers prêts pour les
+modèles (modeling / train / test CSV, feature_columns.json, et un rapport).
 
-Entrée
-------
-ai/data/processed/mecha_ai_dataset.csv
+Le fichier généré contient aussi des colonnes métier, de traçabilité et de
+simulation, qu'on ne veut pas donner au modèle. On s'en sert donc ici pour :
+choisir les bonnes variables, éviter les fuites de données, encoder les
+catégorielles et faire un split train/test temporel.
 
-Sorties
--------
-ai/data/processed/mecha_ai_modeling.csv
-ai/data/processed/mecha_ai_train.csv
-ai/data/processed/mecha_ai_test.csv
-ai/data/processed/feature_columns.json
-ai/data/processed/preparation_report.json
-
-Pourquoi cette étape est importante ?
--------------------------------------
-Le fichier généré contient des colonnes métier, des colonnes de traçabilité et des
-colonnes liées à la simulation. Toutes ne doivent pas être utilisées comme entrées
-du modèle.
-
-Cette étape permet donc de :
-- sélectionner les variables utilisables ;
-- éviter les fuites de données ;
-- encoder les variables catégorielles ;
-- préparer un train/test split temporel ;
-- sauvegarder les colonnes finales utilisées par les modèles ;
-- produire un rapport de préparation pour la documentation technique.
-
-Exécution
----------
-Depuis la racine du projet :
-
-python ai/src/prepare_dataset.py
+Lancer : python ai/src/prepare_dataset.py
 """
 
 from __future__ import annotations
@@ -245,13 +218,8 @@ def clean_feature_values(df: pd.DataFrame) -> pd.DataFrame:
 
 def build_modeling_dataset(df: pd.DataFrame) -> Tuple[pd.DataFrame, List[str]]:
     """
-    Construit le dataset final pour les modèles.
-
-    La sortie contient :
-    - des colonnes metadata pour tracer les lignes ;
-    - la cible failure_next_24h ;
-    - les features numériques ;
-    - les features catégorielles encodées en one-hot.
+    Dataset final pour les modèles : metadata (pour tracer les lignes), la cible
+    failure_next_24h, les features numériques et les catégorielles en one-hot.
     """
     df = clean_feature_values(df)
 
@@ -291,18 +259,9 @@ def temporal_train_test_split(
     train_ratio: float,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, str]:
     """
-    Réalise un train/test split temporel.
-
-    Pourquoi temporel ?
-    -------------------
-    En maintenance prédictive, il faut éviter d'entraîner le modèle sur des données
-    futures pour prédire le passé. Le split temporel est donc plus réaliste qu'un
-    split aléatoire.
-
-    Méthode :
-    - on trie les timestamps ;
-    - les premiers 80% du temps servent à l'entraînement ;
-    - les derniers 20% servent au test.
+    Split train/test dans le temps (et pas au hasard) : en maintenance prédictive
+    on n'entraîne pas sur du futur pour prédire le passé. On trie les timestamps,
+    les premiers 80% vont en train, les 20% les plus récents en test.
     """
     if not 0.5 <= train_ratio < 1.0:
         raise ValueError("train_ratio doit être compris entre 0.5 et 1.0 exclu.")

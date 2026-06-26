@@ -1,48 +1,15 @@
 """
-MSPR 2 MECHA - Entraînement et évaluation des modèles IA
+Entraînement et évaluation des modèles IA.
 
-Objectif
---------
-Ce script entraîne plusieurs approches pour le cas d'usage de maintenance prédictive MECHA.
+On compare quatre approches sur la cible failure_next_24h (risque d'événement
+critique dans les 24h) : une baseline à base de règles, un Isolation Forest pour
+l'anomalie sans labels, un Random Forest et un Gradient Boosting.
 
-Le modèle doit prédire la cible :
+Entrées : les CSV train/test et feature_columns.json produits par prepare_dataset.py.
+Sorties dans ai/models/ : les modèles .joblib, le best_model, les rapports JSON,
+la comparaison CSV et quelques figures.
 
-    failure_next_24h
-
-Cette cible indique si une machine présente un risque d'événement critique dans les prochaines
-24 heures.
-
-Modèles entraînés / évalués
----------------------------
-1. Baseline métier basée sur des règles simples.
-2. Isolation Forest pour la détection d'anomalies sans labels.
-3. Random Forest Classifier.
-4. Gradient Boosting Classifier.
-
-Entrées
--------
-ai/data/processed/mecha_ai_train.csv
-ai/data/processed/mecha_ai_test.csv
-ai/data/processed/feature_columns.json
-
-Sorties
--------
-ai/models/baseline_metrics.json
-ai/models/isolation_forest_model.joblib
-ai/models/random_forest_model.joblib
-ai/models/gradient_boosting_model.joblib
-ai/models/best_model.joblib
-ai/models/model_report.json
-ai/models/model_comparison.csv
-ai/models/confusion_matrix_best_model.png
-ai/models/feature_importance_random_forest.png
-ai/models/feature_importance_best_model.csv
-
-Exécution
----------
-Depuis la racine du projet :
-
-python ai/src/train_models.py
+Lancer : python ai/src/train_models.py
 """
 
 from __future__ import annotations
@@ -216,17 +183,9 @@ def evaluate_predictions(
 
 def select_best_model(metrics_list: List[Dict[str, object]]) -> Dict[str, object]:
     """
-    Sélectionne le meilleur modèle.
-
-    Règle :
-    - priorité au F1-score ;
-    - en cas d'égalité, priorité au recall ;
-    - ensuite précision.
-
-    Pourquoi ?
-    ----------
-    En maintenance prédictive, rater une machine à risque peut être plus coûteux qu'une
-    alerte supplémentaire. Le recall reste donc très important.
+    Choisit le meilleur modèle : F1 d'abord, puis recall, puis précision en cas
+    d'égalité. On insiste sur le recall car rater une machine à risque coûte plus
+    cher qu'une alerte de trop.
     """
     sorted_models = sorted(
         metrics_list,
@@ -247,18 +206,9 @@ def select_best_model(metrics_list: List[Dict[str, object]]) -> Dict[str, object
 
 def baseline_rule_predict(x: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
     """
-    Baseline métier simple.
-
-    La machine est classée à risque si plusieurs signaux faibles sont présents :
-    - vibration haute ;
-    - température haute ;
-    - puissance haute ;
-    - maintenance ancienne ;
-    - dérive cycle ;
-    - downtime récent.
-
-    Cette baseline sert de comparaison.
-    Le modèle IA doit idéalement faire mieux que cette logique simple.
+    Baseline à base de règles : la machine est à risque quand plusieurs signaux
+    faibles s'accumulent (vibration, température, puissance, maintenance ancienne,
+    dérive cycle, downtime récent). Elle sert de repère, le modèle IA doit faire mieux.
     """
     missing = [col for col in BASELINE_FEATURES if col not in x.columns]
     if missing:
@@ -290,14 +240,9 @@ def train_isolation_forest(
     random_state: int,
 ) -> IsolationForest:
     """
-    Entraîne un Isolation Forest.
-
-    Dans un vrai contexte industriel, les labels de panne sont souvent rares ou incomplets.
-    L'Isolation Forest permet de détecter des comportements atypiques sans dépendre
-    totalement de labels fiables.
-
-    Si suffisamment de données normales existent, on entraîne sur les points normaux.
-    Sinon, on entraîne sur tout le train.
+    Isolation Forest pour repérer les comportements atypiques sans trop dépendre
+    des labels (rares et incomplets en vrai). On entraîne sur les points normaux
+    s'il y en a assez, sinon sur tout le train.
     """
     normal_mask = y_train == 0
 
@@ -323,15 +268,8 @@ def isolation_forest_predict(
     x_test: pd.DataFrame,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
-    Convertit la sortie Isolation Forest en prédiction binaire.
-
-    sklearn retourne :
-    - 1 pour normal ;
-    - -1 pour anomalie.
-
-    Nous transformons :
-    - normal -> 0 ;
-    - anomalie -> 1.
+    Passe la sortie Isolation Forest en binaire. sklearn renvoie 1 pour normal et
+    -1 pour anomalie ; on remappe en 0 (normal) / 1 (anomalie).
     """
     raw_pred = model.predict(x_test)
     y_pred = (raw_pred == -1).astype(int)
@@ -382,10 +320,8 @@ def train_gradient_boosting(
     random_state: int,
 ) -> GradientBoostingClassifier:
     """
-    Entraîne un Gradient Boosting supervisé.
-
-    Ce modèle représente une famille de modèles souvent performante sur données tabulaires.
-    Il reste plus simple à installer qu'un XGBoost ou LightGBM pour un prototype étudiant.
+    Gradient Boosting : souvent bon sur du tabulaire, et plus simple à installer
+    qu'un XGBoost ou LightGBM pour un proto étudiant.
     """
     sample_weight = compute_sample_weight(class_weight="balanced", y=y_train)
 

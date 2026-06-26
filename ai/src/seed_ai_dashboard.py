@@ -1,24 +1,12 @@
 """
-MSPR 2 MECHA - Seed demo predictions for Grafana AI dashboard
+Remplit PostgreSQL avec quelques prédictions de démo, via l'API.
 
-Objectif
---------
-Ce script insère plusieurs prédictions IA dans PostgreSQL via l'API.
+Pratique pour la soutenance : le dashboard Grafana n'est pas vide, on a plusieurs
+usines et machines, et on voit les trois niveaux (normal / warning / critical).
 
-Il est utile pour la soutenance :
-- le dashboard Grafana n'est pas vide ;
-- plusieurs usines et machines apparaissent ;
-- les niveaux normal, warning et critical sont visibles.
-
-Prérequis
----------
-Lancer l'API avec PostgreSQL :
-
-python -m uvicorn ai.src.api_db:app --host 0.0.0.0 --port 8001 --reload
-
-Puis exécuter :
-
-python ai/src/seed_ai_dashboard.py
+Il faut d'abord lancer l'API avec Postgres :
+    python -m uvicorn ai.src.api_db:app --host 0.0.0.0 --port 8001 --reload
+puis : python ai/src/seed_ai_dashboard.py
 """
 
 from __future__ import annotations

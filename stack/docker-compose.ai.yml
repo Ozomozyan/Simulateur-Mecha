@@ -1,9 +1,6 @@
-# MSPR 2 MECHA - Docker Compose override for AI API
-#
-# Usage from the repository root:
-#
-# cd stack
-# docker compose -f docker-compose.yml -f docker-compose.ai.yml up -d --build postgres grafana ai-api
+# Compose override that adds the AI API on top of the base stack.
+# From stack/:
+#   docker compose -f docker-compose.yml -f docker-compose.ai.yml up -d --build postgres grafana ai-api
 
 services:
   postgres:

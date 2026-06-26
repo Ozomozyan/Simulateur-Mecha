@@ -1,38 +1,16 @@
 """
-MSPR 2 MECHA - API de prédiction IA avec MECHA Hybrid Risk Engine
+API de prédiction pour la maintenance prédictive MECHA.
 
-Objectif
---------
-Cette API expose le moteur de risque hybride MECHA pour le cas d'usage
-de maintenance prédictive.
+On envoie l'état d'une machine, on récupère un score de risque, un niveau
+(normal / warning / critical), la prédiction failure_next_24h, les facteurs
+principaux et une reco.
 
-Elle permet à une application, un dashboard ou un autre service d'envoyer des
-données machine et de recevoir :
+Au démarrage on charge le moteur hybride si dispo, sinon on retombe sur
+l'ancien best_model, et en dernier recours sur une baseline à base de règles.
 
-- un score de risque final ;
-- un niveau de risque métier ;
-- une prédiction failure_next_24h ;
-- une probabilité de panne supervisée ;
-- un score d'anomalie ;
-- un index de dégradation métier ;
-- les facteurs principaux ;
-- une recommandation opérationnelle.
-
-Priorité de chargement
-----------------------
-1. ai/models/mecha_risk_engine.joblib
-2. fallback vers ai/models/best_model.joblib
-3. fallback vers baseline métier simple
-
-Lancement
----------
-Depuis la racine du projet :
-
-python -m uvicorn ai.src.api:app --host 0.0.0.0 --port 8001 --reload
-
-Documentation Swagger
----------------------
-http://localhost:8001/docs
+Lancer depuis la racine :
+    python -m uvicorn ai.src.api:app --host 0.0.0.0 --port 8001 --reload
+Swagger : http://localhost:8001/docs
 """
 
 from __future__ import annotations
@@ -142,11 +120,9 @@ CATEGORICAL_FEATURES = [
 
 class MachinePredictionRequest(BaseModel):
     """
-    Requête de prédiction pour une machine.
-
-    Les champs principaux sont les mesures actuelles de la machine.
-    Les moyennes glissantes sont optionnelles : si elles ne sont pas fournies,
-    l'API utilise les valeurs instantanées comme approximation.
+    Requête de prédiction pour une machine : les champs principaux sont les
+    mesures actuelles. Les moyennes glissantes sont optionnelles ; si on ne les
+    donne pas, on reprend la valeur instantanée.
     """
 
     plant_code: str = Field(default="PLANT_ES_ZAZ")
@@ -258,12 +234,8 @@ class BatchPredictionResponse(BaseModel):
 
 class ModelStore:
     """
-    Charge les artefacts IA au démarrage.
-
-    Priorité :
-    1. MECHA Hybrid Risk Engine ;
-    2. ancien meilleur modèle ;
-    3. baseline métier.
+    Charge les artefacts IA au démarrage, dans l'ordre : moteur hybride, sinon
+    ancien meilleur modèle, sinon baseline métier.
     """
 
     def __init__(self) -> None:
@@ -335,9 +307,7 @@ def load_json_if_exists(path: Path) -> Dict[str, Any]:
 
 
 def load_best_available_fallback_model() -> Tuple[Any, str]:
-    """
-    Charge un ancien modèle si le moteur hybride n'est pas disponible.
-    """
+    """Charge un ancien modèle quand le moteur hybride n'est pas là."""
     candidates = [
         (BEST_MODEL_PATH, "best_model"),
         (GRADIENT_BOOSTING_MODEL_PATH, "gradient_boosting"),
@@ -488,11 +458,7 @@ def build_feature_dataframe(
     feature_columns: List[str],
     include_metadata: bool = True,
 ) -> pd.DataFrame:
-    """
-    Transforme la requête API en DataFrame compatible avec :
-    - le moteur hybride ;
-    - les anciens modèles fallback.
-    """
+    """Transforme la requête API en DataFrame, lisible par le moteur hybride comme par les modèles fallback."""
     row: Dict[str, Any] = {}
 
     if include_metadata:

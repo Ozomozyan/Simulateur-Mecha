@@ -1,22 +1,11 @@
 """
-MSPR 2 MECHA - API IA hybride avec intégration PostgreSQL
+Extension de l'API (ai/src/api.py) avec la partie PostgreSQL.
 
-Objectif
---------
-Ce module étend l'API de prédiction créée dans ai/src/api.py.
+On ajoute l'init du schéma, le stockage des prédictions dans ai_predictions,
+la lecture des dernières prédictions et des prédictions à risque, plus quelques
+endpoints de démo qui prédisent et stockent d'un coup.
 
-Il ajoute :
-- initialisation du schéma PostgreSQL ;
-- stockage des prédictions dans la table ai_predictions ;
-- consultation des dernières prédictions ;
-- consultation des prédictions critiques ;
-- endpoints de démonstration pour stocker une prédiction hybride.
-
-Lancement
----------
-Depuis la racine du projet :
-
-python -m uvicorn ai.src.api_db:app --host 0.0.0.0 --port 8001 --reload
+Lancer : python -m uvicorn ai.src.api_db:app --host 0.0.0.0 --port 8001 --reload
 """
 
 from __future__ import annotations
@@ -84,17 +73,11 @@ def request_to_dict(request: MachinePredictionRequest) -> Dict[str, Any]:
 
 def prediction_to_dict(prediction: PredictionResponse) -> Dict[str, Any]:
     """
-    Convertit une prédiction enrichie en dictionnaire.
+    Convertit une prédiction en dict.
 
-    La table PostgreSQL actuelle stocke les champs principaux :
-    - risk_score ;
-    - risk_level ;
-    - failure_next_24h ;
-    - main_factors ;
-    - recommendation.
-
-    Les champs supplémentaires du moteur hybride sont conservés dans source_request
-    via l'endpoint /predict-and-store, afin de garder la table simple.
+    La table garde les champs principaux (risk_score, risk_level, failure_next_24h,
+    main_factors, recommendation) ; les scores en plus du moteur hybride partent
+    dans source_request pour ne pas alourdir la table.
     """
     return prediction.model_dump()
 
@@ -104,10 +87,8 @@ def build_source_request_with_engine_details(
     prediction: PredictionResponse,
 ) -> Dict[str, Any]:
     """
-    Stocke la requête d'origine + les détails du moteur hybride.
-
-    Cela permet de conserver en base les nouveaux scores sans changer immédiatement
-    la table ai_predictions.
+    Garde la requête d'origine + les détails du moteur hybride, pour stocker les
+    nouveaux scores sans avoir à modifier tout de suite la table ai_predictions.
     """
     source = request.model_dump()
 
@@ -157,10 +138,8 @@ def predict_and_store_one(request: MachinePredictionRequest) -> StoredPrediction
 @app.on_event("startup")
 def startup_db_event() -> None:
     """
-    Tente d'initialiser le schéma PostgreSQL au démarrage.
-
-    Si PostgreSQL n'est pas lancé, l'API reste disponible pour /predict,
-    mais les endpoints de stockage retourneront une erreur claire.
+    Initialise le schéma PostgreSQL au démarrage. Si Postgres n'est pas lancé,
+    /predict marche quand même, seuls les endpoints de stockage renverront une erreur.
     """
     try:
         init_prediction_schema()
@@ -310,10 +289,7 @@ def summary_by_plant() -> PredictionListResponse:
 
 @app.get("/demo/store-zaz-cnc02", response_model=StoredPredictionResponse)
 def demo_store_zaragoza_cnc02() -> StoredPredictionResponse:
-    """
-    Démo jury :
-    crée une prédiction critique pour Zaragoza / CNC-02 et la stocke en base.
-    """
+    """Démo : prédiction critique pour Zaragoza / CNC-02, stockée en base."""
     request = MachinePredictionRequest(
         plant_code="PLANT_ES_ZAZ",
         plant_name="MECHA_ES_Zaragoza",
@@ -350,10 +326,7 @@ def demo_store_zaragoza_cnc02() -> StoredPredictionResponse:
 
 @app.get("/demo/store-normal-machine", response_model=StoredPredictionResponse)
 def demo_store_normal_machine() -> StoredPredictionResponse:
-    """
-    Démo jury :
-    crée une prédiction normale pour Lyon / CNC-01 et la stocke en base.
-    """
+    """Démo : prédiction normale pour Lyon / CNC-01, stockée en base."""
     request = MachinePredictionRequest(
         plant_code="PLANT_FR_LYO",
         plant_name="MECHA_FR_Lyon",

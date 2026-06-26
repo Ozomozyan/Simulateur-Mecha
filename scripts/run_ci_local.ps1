@@ -1,28 +1,11 @@
 <#
-MSPR 2 MECHA - Local CI runner
+CI en local : rejoue les mêmes étapes que GitHub Actions avant un push (génération
+du dataset, préparation, entraînement, moteur hybride, tests, et build de l'image
+Docker de l'API). Les tests Postgres ne tournent que si Docker est lancé.
 
-Objectif
---------
-Ce script exécute localement les mêmes étapes principales que GitHub Actions.
-
-Il permet de vérifier avant un push que :
-- le dataset se génère ;
-- la préparation fonctionne ;
-- les modèles s'entraînent ;
-- le moteur hybride fonctionne ;
-- les tests passent ;
-- les tests PostgreSQL passent si Docker est lancé ;
-- l'image Docker de l'API IA se construit.
-
-Usage depuis la racine du projet :
-
-.\scripts\run_ci_local.ps1
-
-Options :
-
-.\scripts\run_ci_local.ps1 -SkipIntegration
-.\scripts\run_ci_local.ps1 -SkipDockerBuild
-.\scripts\run_ci_local.ps1 -SkipIntegration -SkipDockerBuild
+Usage depuis la racine :
+    .\scripts\run_ci_local.ps1
+    .\scripts\run_ci_local.ps1 -SkipIntegration -SkipDockerBuild
 #>
 
 param(

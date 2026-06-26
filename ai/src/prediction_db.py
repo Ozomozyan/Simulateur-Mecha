@@ -1,34 +1,12 @@
 """
-MSPR 2 MECHA - Accès PostgreSQL pour les prédictions IA
+Accès PostgreSQL pour les prédictions IA.
 
-Objectif
---------
-Ce module gère le stockage des prédictions IA dans PostgreSQL.
+Init de la table ai_predictions, check de connexion, insert d'une prédiction et
+lecture des dernières / des plus risquées. Le but est que les prédictions
+finissent dans la base du cockpit MECHA, pas juste dans une réponse JSON.
 
-Il permet :
-- d'initialiser la table ai_predictions ;
-- de vérifier la connexion PostgreSQL ;
-- d'insérer une prédiction IA ;
-- de récupérer les dernières prédictions ;
-- de récupérer les prédictions critiques.
-
-Pourquoi ce module ?
---------------------
-L'API de prédiction ne doit pas seulement retourner un JSON.
-Pour que la solution soit intégrée au cockpit MECHA, les prédictions doivent être
-stockées dans la base PostgreSQL déjà utilisée par le projet.
-
-Configuration
--------------
-Par défaut, l'API se connecte à PostgreSQL en local :
-
-postgresql://mecha:mecha@localhost:5432/mecha
-
-Si l'API est lancée dans Docker, il faudra utiliser :
-
-postgresql://mecha:mecha@postgres:5432/mecha
-
-La valeur peut être remplacée avec la variable d'environnement DATABASE_URL.
+Connexion en local par défaut (postgresql://mecha:mecha@localhost:5432/mecha).
+Dans Docker, viser le host "postgres". On peut surcharger via DATABASE_URL.
 """
 
 from __future__ import annotations
@@ -65,12 +43,7 @@ def get_connection():
 
 
 def init_prediction_schema(sql_path: Optional[Path] = None) -> Dict[str, Any]:
-    """
-    Initialise la table et les vues IA.
-
-    Cette fonction exécute le fichier SQL :
-    stack/postgres/ai/05_ai_predictions.sql
-    """
+    """Crée la table et les vues IA en jouant stack/postgres/ai/05_ai_predictions.sql."""
     path = sql_path or SCHEMA_SQL_PATH
 
     if not path.exists():
@@ -146,19 +119,9 @@ def insert_prediction(
     source_request: Dict[str, Any],
 ) -> Dict[str, Any]:
     """
-    Insère une prédiction IA dans PostgreSQL.
-
-    prediction doit contenir :
-    - plant_code
-    - line_code
-    - machine_code
-    - model_name
-    - model_version
-    - risk_score
-    - risk_level
-    - failure_next_24h
-    - main_factors
-    - recommendation
+    Insère une prédiction IA. Le dict prediction doit contenir plant_code,
+    line_code, machine_code, model_name, model_version, risk_score, risk_level,
+    failure_next_24h, main_factors et recommendation.
     """
     sql = """
         INSERT INTO ai_predictions (

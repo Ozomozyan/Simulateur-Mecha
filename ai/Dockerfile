@@ -1,9 +1,5 @@
-# MSPR 2 MECHA - Dockerfile API IA
-#
-# This image runs the FastAPI service exposing the MECHA Hybrid Risk Engine.
-#
-# Build context must be the repository root:
-#
+# Image for the FastAPI service that exposes the hybrid risk engine.
+# Build context must be the repo root:
 # docker compose -f stack/docker-compose.yml -f stack/docker-compose.ai.yml up -d --build ai-api
 
 FROM python:3.11-slim

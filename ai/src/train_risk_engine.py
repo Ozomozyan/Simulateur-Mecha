@@ -1,36 +1,12 @@
 """
-MSPR 2 MECHA - Entraînement du MECHA Hybrid Risk Engine
+Entraînement du moteur de risque hybride MECHA.
 
-Objectif
---------
-Ce script entraîne un moteur de risque hybride pour la maintenance prédictive.
+Au lieu d'un seul modèle, on combine supervisé + anomalie + profils machine +
+index de dégradation + score final. La logique du moteur vit dans
+mecha_risk_engine.py ; ici on l'entraîne, on l'évalue et on sauvegarde tout
+(moteur .joblib, rapport JSON, prédictions de test, résumés CSV).
 
-Contrairement à un modèle unique, ce moteur combine :
-- modèle supervisé ;
-- modèle d'anomalie ;
-- profils machines ;
-- index de dégradation ;
-- score de risque final.
-
-Entrées
--------
-ai/data/processed/mecha_ai_train.csv
-ai/data/processed/mecha_ai_test.csv
-ai/data/processed/feature_columns.json
-
-Sorties
--------
-ai/models/mecha_risk_engine.joblib
-ai/models/risk_engine_report.json
-ai/models/risk_engine_predictions_test.csv
-ai/models/risk_engine_component_summary.csv
-ai/models/risk_engine_feature_importance.csv
-
-Exécution
----------
-Depuis la racine du projet :
-
-python ai/src/train_risk_engine.py
+Lancer : python ai/src/train_risk_engine.py
 """
 
 from __future__ import annotations
@@ -191,11 +167,7 @@ def evaluate_engine_predictions(
 
 
 def build_component_summary(predictions_df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Crée un résumé des composants du moteur.
-
-    Cela permet de voir ce qui pèse le plus dans les risques détectés.
-    """
+    """Résume les composants du moteur, pour voir ce qui pèse le plus dans le risque."""
     component_columns = [
         col for col in predictions_df.columns
         if col.startswith("component_")

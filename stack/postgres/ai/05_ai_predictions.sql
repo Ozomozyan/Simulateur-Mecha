@@ -1,7 +1,5 @@
--- MSPR 2 MECHA - Stockage des prédictions IA
--- Objectif :
--- Créer une table PostgreSQL permettant de stocker les prédictions produites
--- par le module IA de maintenance prédictive.
+-- Stockage des prédictions IA : table + vues utilisées par le module de
+-- maintenance prédictive et le dashboard.
 
 CREATE TABLE IF NOT EXISTS ai_predictions (
     prediction_id BIGSERIAL PRIMARY KEY,
